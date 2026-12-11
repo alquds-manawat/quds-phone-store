@@ -1187,6 +1187,16 @@ function renderAccounts(){
     }
     return h;
   }
+  var expected = acc.capital + profit;
+  var diff = Math.round((grandTotal - expected)*100)/100;
+  var diffHtml;
+  if(diff > 0){
+    diffHtml = '<div class="stat" style="margin-top:10px;border-color:var(--green)"><div class="v" style="color:var(--green)">زيادة '+fmt(diff)+' ج.م</div><div class="k">الفلوس الموجودة أكتر من المتوقع بمبلغ '+fmt(diff)+' ج.م</div></div>';
+  } else if(diff < 0){
+    diffHtml = '<div class="stat" style="margin-top:10px;border-color:var(--red)"><div class="v" style="color:var(--red)">عجز '+fmt(-diff)+' ج.م</div><div class="k">الفلوس الموجودة أقل من المتوقع بمبلغ '+fmt(-diff)+' ج.م</div></div>';
+  } else {
+    diffHtml = '<div class="stat" style="margin-top:10px;border-color:var(--green)"><div class="v" style="color:var(--green)">الحساب مظبوط ✅</div><div class="k">الفلوس الموجودة قد المتوقع بالظبط — مفيش عجز ولا زيادة</div></div>';
+  }
   $("accountsClose").innerHTML =
     accRow("رأس المال اللي شغال بيه", acc.capital, "capital") +
     accRow("الأرباح (من كل المبيعات المسجلة)", profit, null) +
@@ -1195,7 +1205,10 @@ function renderAccounts(){
     accRow("الرصيد اللي على فوري", fwBal, null) +
     accRow("الرصيد اللي على أوباي", opBal, null) +
     accRow("الأواجل (المتبقي على الزباين)", defTot, null) +
-    '<div class="stat" style="margin-top:10px"><div class="v">'+fmt(grandTotal)+' ج.م</div><div class="k">إجمالي الفلوس الموجودة — محافظ + انستاباي + فوري + أوباي + الأواجل</div></div>';
+    '<div class="stat" style="margin-top:10px"><div class="v">'+fmt(grandTotal)+' ج.م</div><div class="k">إجمالي الفلوس الموجودة — محافظ + انستاباي + فوري + أوباي + الأواجل</div></div>' +
+    accRow("المتوقع (رأس المال + الأرباح)", expected, null) +
+    accRow("الموجود فعلاً", grandTotal, null) +
+    diffHtml;
 }
 $("accountsClose").addEventListener("click", function(e){
   var eb = e.target.closest("[data-accedit]");
