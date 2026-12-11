@@ -266,6 +266,10 @@
     <div id="lowAlert"></div>
     <div class="note">أرصدة انستاباي بادئة من صفر — حدّد الرصيد الافتتاحي لكل رقم من زرار «تعديل الرصيد» تحت.</div>
     <h2>محافظ الكاش</h2>
+    <div class="seg" id="walletSort" style="margin-bottom:10px">
+      <button data-sort="desc" class="active">الأعلى رصيد أولاً</button>
+      <button data-sort="asc">الأقل رصيد أولاً</button>
+    </div>
     <div class="card" id="walletList"></div>
     <h2>حسابات انستاباي</h2>
     <div class="card" id="instaList"></div>
@@ -354,6 +358,7 @@ function save(s){ try{ localStorage.setItem(LS_KEY, JSON.stringify(s)); }catch(e
 var state = load();
 var editingItemId = null;
 var cashSvc = "withdraw", instaSvc = "withdraw", newKindVal = "wallet";
+var walletSort = "desc";
 
 function $(id){ return document.getElementById(id); }
 function toast(msg, err){
@@ -418,6 +423,7 @@ function segWire(id, cb){
 segWire("cashService", function(b){ cashSvc = b.getAttribute("data-svc"); });
 segWire("instaService", function(b){ instaSvc = b.getAttribute("data-svc"); });
 segWire("newKind", function(b){ newKindVal = b.getAttribute("data-kind"); if(newKindVal==="instapay") $("newProvider").value = "InstaPay"; });
+segWire("walletSort", function(b){ walletSort = b.getAttribute("data-sort"); renderWallets(); });
 
 /* ---------- Sell: accessories ---------- */
 function renderAcc(){
@@ -644,7 +650,13 @@ function renderWallets(){
       return '<div class="aline"><span><span class="money">'+esc(x.w.number)+'</span> • '+esc(providerName(x.w.provider))+'</span>' +
         '<span class="rem">'+parts.join(' • ')+'</span></div>';
     }).join("") + '</div>' : "";
-  $("walletList").innerHTML = ws.length ? ws.map(function(w){return walletRow(w,"wallet");}).join("") : '<div class="empty">لا توجد محافظ</div>';
+  var sortedWs = ws.slice().sort(function(a,b){
+    var d = (Number(b.balance)||0) - (Number(a.balance)||0);
+    return walletSort === "asc" ? -d : d;
+  });
+  var sortBtns = $("walletSort").querySelectorAll("button");
+  for(var si=0; si<sortBtns.length; si++) sortBtns[si].classList.toggle("active", sortBtns[si].getAttribute("data-sort")===walletSort);
+  $("walletList").innerHTML = ws.length ? sortedWs.map(function(w){return walletRow(w,"wallet");}).join("") : '<div class="empty">لا توجد محافظ</div>';
   $("instaList").innerHTML = is.length ? is.map(function(w){return walletRow(w,"instapay");}).join("") : '<div class="empty">لا توجد حسابات انستاباي</div>';
 }
 function walletsClick(e){
