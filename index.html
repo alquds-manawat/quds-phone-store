@@ -262,6 +262,7 @@
 
   <!-- ===== WALLETS ===== -->
   <section id="scr-wallets" class="screen">
+    <div id="balanceTotals"></div>
     <div id="lowAlert"></div>
     <div class="note">أرصدة انستاباي بادئة من صفر — حدّد الرصيد الافتتاحي لكل رقم من زرار «تعديل الرصيد» تحت.</div>
     <h2>محافظ الكاش</h2>
@@ -627,6 +628,12 @@ function walletRow(w, showKind){
 function renderWallets(){
   var ws = state.wallets.filter(function(w){return w.kind==="wallet";});
   var is = state.wallets.filter(function(w){return w.kind==="instapay";});
+  var totBalance = 0;
+  ws.forEach(function(w){ totBalance += Number(w.balance)||0; });
+  $("balanceTotals").innerHTML = ws.length ?
+    '<div class="card"><h3>مجموع أرصدة كل المحافظ ('+ws.length+' محفظة)</h3>' +
+    '<div class="stat"><div class="v">'+fmt(totBalance)+' ج.م</div><div class="k">مجموع الرصيد الحالي في كل محافظ الكاش</div></div>' +
+    '</div>' : "";
   var nears = ws.map(function(w){ return { w:w, st:limitStatus(w) }; }).filter(function(x){ return x.st.near; });
   $("lowAlert").innerHTML = nears.length ?
     '<div class="alert-banner"><div class="ttl">⚠ تنبيه: محافظ قربت توصل لليمت</div>' +
