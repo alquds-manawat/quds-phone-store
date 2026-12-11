@@ -94,6 +94,7 @@
   .balance-banner .lbl{color:var(--banner-label);font-size:13px}
   .balance-banner .num{font-size:30px;font-weight:800;color:var(--gold-text);direction:ltr;unicode-bidi:embed}
   .balance-banner .who{color:var(--text);font-size:14px;margin-top:2px}
+  .bal-edit-btn{margin-top:10px;background:var(--card);color:var(--gold-text);border:1.5px solid var(--gold);border-radius:10px;padding:8px 20px;font-weight:700;cursor:pointer;min-height:40px;font-size:15px}
   .money{direction:ltr;unicode-bidi:embed;font-weight:700}
   .row{display:flex;gap:10px}
   .row>*{flex:1}
@@ -248,6 +249,12 @@
 
     <!-- Fawry -->
     <div id="tab-fawry" class="subscreen">
+      <div class="balance-banner" id="fawryBanner"></div>
+      <div class="card hidden" id="fawryBalBox">
+        <label>الرصيد الموجود فعليًا في فوري (ج.م)</label>
+        <input id="fawryBalInput" type="number" inputmode="decimal" step="any" placeholder="0">
+        <button class="btn" id="fawryBalSave">حفظ الرصيد</button>
+      </div>
       <div class="card">
         <label>نوع الخدمة</label>
         <div class="seg" id="fawryService">
@@ -266,6 +273,12 @@
 
     <!-- Opay -->
     <div id="tab-opay" class="subscreen">
+      <div class="balance-banner" id="opayBanner"></div>
+      <div class="card hidden" id="opayBalBox">
+        <label>الرصيد الموجود فعليًا في أوباي (ج.م)</label>
+        <input id="opayBalInput" type="number" inputmode="decimal" step="any" placeholder="0">
+        <button class="btn" id="opayBalSave">حفظ الرصيد</button>
+      </div>
       <div class="card">
         <label>نوع الخدمة</label>
         <div class="seg" id="opayService">
@@ -421,12 +434,17 @@ function seed(){
   var wallets = [];
   SEED_WALLETS.forEach(function(w){ wallets.push({id:uid()+w[1], number:w[1], provider:w[0], kind:"wallet", balance:w[2], monthlyLimit:DEFAULT_MONTHLY_LIMIT, dailyLimit:DEFAULT_DAILY_LIMIT}); });
   SEED_INSTA.forEach(function(n){ wallets.push({id:uid()+n+"i", number:n, provider:"InstaPay", kind:"instapay", balance:0}); });
-  return { wallets:wallets, inventory:[], sales:[] };
+  return { wallets:wallets, inventory:[], sales:[], services:{ fawry:{balance:0,set:false}, opay:{balance:0,set:false} } };
 }
 function load(){
   try{
     var raw = localStorage.getItem(LS_KEY);
     if(raw){ var s = JSON.parse(raw); if(s && s.wallets && s.inventory && s.sales){
+      if(!s.services) s.services = {};
+      ["fawry","opay"].forEach(function(k){
+        if(!s.services[k] || typeof s.services[k].balance!=="number") s.services[k] = {balance:0, set:false};
+        if(typeof s.services[k].set!=="boolean") s.services[k].set = false;
+      });
       s.wallets.forEach(function(w){
         if(w.kind==="wallet"){
           if(!(Number(w.monthlyLimit)>0)) w.monthlyLimit = (Number(w.limit)>0) ? Number(w.limit) : DEFAULT_MONTHLY_LIMIT;
@@ -666,16 +684,52 @@ function doTransfer(kind, svc, walletId, amountId, costId){
 $("cashBtn").addEventListener("click", function(){ doTransfer("cash", cashSvc, pickSel.cash, "cashAmount", "cashCost"); });
 $("instaBtn").addEventListener("click", function(){ doTransfer("instapay", instaSvc, pickSel.insta, "instaAmount", "instaCost"); });
 
-/* ---------- Sell: fawry / opay (service transactions, like cash but no wallet) ---------- */
+/* ---------- Sell: fawry / opay (service transactions with their own balance) ---------- */
+function svcState(kind){
+  if(!state.services) state.services = {};
+  if(!state.services[kind]) state.services[kind] = {balance:0, set:false};
+  return state.services[kind];
+}
+function svcLabel(kind){ return kind==="fawry" ? "فوري" : "أوباي"; }
+function renderSvcBanner(kind){
+  var sv = svcState(kind);
+  $(kind+"Banner").innerHTML = '<div class="lbl">الرصيد الحالي — '+svcLabel(kind)+'</div>' +
+    '<div class="num">'+fmt(sv.balance)+' ج.م</div>' +
+    (sv.set ? '' : '<div class="who">الرصيد لسه مش متظبط — دوس «تعديل الرصيد» وحط الرصيد الموجود فعليًا</div>') +
+    '<button class="bal-edit-btn" data-svcbal="'+kind+'">تعديل الرصيد</button>';
+}
+function svcBalClick(e){
+  var b = e.target.closest("[data-svcbal]"); if(!b) return;
+  var kind = b.getAttribute("data-svcbal");
+  var box = $(kind+"BalBox");
+  box.classList.toggle("hidden");
+  if(!box.classList.contains("hidden")) $(kind+"BalInput").value = svcState(kind).balance;
+}
+function saveSvcBal(kind){
+  var v = parseFloat($(kind+"BalInput").value);
+  if(isNaN(v)){ toast("دخّل رصيد صح", true); return; }
+  var sv = svcState(kind); sv.balance = v; sv.set = true;
+  save(state);
+  $(kind+"BalBox").classList.add("hidden");
+  toast("تم تحديث رصيد " + svcLabel(kind) + " — " + fmt(v) + " ج.م");
+  renderAll();
+}
+$("tab-fawry").addEventListener("click", svcBalClick);
+$("tab-opay").addEventListener("click", svcBalClick);
+$("fawryBalSave").addEventListener("click", function(){ saveSvcBal("fawry"); });
+$("opayBalSave").addEventListener("click", function(){ saveSvcBal("opay"); });
 function doService(kind, svc){
-  var label = kind==="fawry" ? "فوري" : "أوباي";
+  var label = svcLabel(kind);
   var amount = parseFloat($(kind+"Amount").value), cost = parseFloat($(kind+"Cost").value) || 0;
   if(!(amount>0)){ toast("دخّل المبلغ", true); return; }
+  var sv = svcState(kind);
+  if(svc === "deposit") sv.balance -= amount; else sv.balance += amount;
+  sv.set = true;
   state.sales.push({ id:uid(), date:todayKey(), ts:Date.now(), type:kind,
     service:svc, amount:amount, cost:cost, profit:cost });
   save(state);
   $(kind+"Amount").value = ""; $(kind+"Cost").value = "";
-  toast("تم تسجيل " + (svc==="deposit" ? "إيداع " : "سحب ") + label + " — " + fmt(amount) + " ج.م");
+  toast("تم تسجيل " + (svc==="deposit" ? "إيداع " : "سحب ") + label + " — " + fmt(amount) + " ج.م — الرصيد الجديد: " + fmt(sv.balance) + " ج.م");
   renderAll();
 }
 $("fawryBtn").addEventListener("click", function(){ doService("fawry", fawrySvc); });
@@ -693,8 +747,8 @@ function renderServiceDaily(containerId, type, label){
     '<div class="meta">سحب النهاردة: '+fmt(inn)+' ج.م • إيداع النهاردة: '+fmt(out)+' ج.م • عمليات النهاردة: '+cnt+'</div></div>' +
     '<div style="text-align:left"><div class="meta">ربح اليوم</div><div class="money" style="color:var(--gold-text);font-size:17px">'+fmt(prof)+' ج.م</div></div></div></div>';
 }
-function renderFawry(){ renderServiceDaily("fawryDaily", "fawry", "فوري"); }
-function renderOpay(){ renderServiceDaily("opayDaily", "opay", "أوباي"); }
+function renderFawry(){ renderSvcBanner("fawry"); renderServiceDaily("fawryDaily", "fawry", "فوري"); }
+function renderOpay(){ renderSvcBanner("opay"); renderServiceDaily("opayDaily", "opay", "أوباي"); }
 
 /* ---------- Inventory ---------- */
 $("invSaveBtn").addEventListener("click", function(){
@@ -921,6 +975,10 @@ $("salesList").addEventListener("click", function(e){
   if((s.type==="cash" || s.type==="instapay") && s.walletId){
     var w = findWallet(s.walletId);
     if(w){ if(s.service==="deposit") w.balance += Number(s.amount)||0; else w.balance -= Number(s.amount)||0; }
+  }
+  if(s.type==="fawry" || s.type==="opay"){
+    var sv = svcState(s.type);
+    if(s.service==="deposit") sv.balance += Number(s.amount)||0; else sv.balance -= Number(s.amount)||0;
   }
   if(s.type==="accessory" && s.itemId){
     var it = state.inventory.filter(function(i){return i.id===s.itemId;})[0];
