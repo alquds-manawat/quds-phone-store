@@ -1725,6 +1725,12 @@ function renderDeferred(){
       h += '<div class="row" style="margin-top:8px">' +
         '<input type="number" inputmode="decimal" step="any" min="0" id="payinput-'+c.id+'" placeholder="مبلغ الدفعة (ج.م)">' +
         '<button class="btn small" data-custpay="'+c.id+'" style="flex:0 0 auto">تسجيل دفعة</button></div>';
+    } else {
+      /* Settled (خالص): allow putting a new أجل on him — adding an amount
+         raises his total, so the remaining becomes that amount again. */
+      h += '<div class="row" style="margin-top:8px">' +
+        '<input type="number" inputmode="decimal" step="any" min="0" id="ajalinput-'+c.id+'" placeholder="مبلغ الأجل (ج.م)">' +
+        '<button class="btn small secondary" data-custadd="'+c.id+'" style="flex:0 0 auto">إضافة أجل</button></div>';
     }
     h += '</div>';
     return h;
@@ -1765,6 +1771,19 @@ $("custAddBtn").addEventListener("click", function(){
   renderAll();
 });
 function deferredClick(e){
+  var jb = e.target.closest("[data-custadd]");
+  if(jb){
+    var jc = deferredList().filter(function(x){ return x && x.id===jb.getAttribute("data-custadd"); })[0];
+    if(!jc || isCreditor(jc)) return;
+    var jinp = $("ajalinput-"+jc.id);
+    var jv = jinp ? parseFloat(jinp.value) : NaN;
+    if(!(jv>0)){ toast("دخّل مبلغ الأجل", true); return; }
+    jc.total = (Number(jc.total)||0) + jv;
+    save(state);
+    toast("تمت إضافة أجل " + fmt(jv) + " ج.م على " + jc.name + " — المتبقي عليه: " + fmt(deferredRemaining(jc)) + " ج.م");
+    renderAll();
+    return;
+  }
   var ab = e.target.closest("[data-credadd]");
   if(ab){
     var ac = deferredList().filter(function(x){ return x && x.id===ab.getAttribute("data-credadd"); })[0];
