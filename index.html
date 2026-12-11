@@ -544,7 +544,7 @@ function seed(){
     sales:[], closings:[], services:{ fawry:{balance:2395,set:true}, opay:{balance:644,set:true} }, accounts:{ capital:519457, cash:30000 }, fbLastSync:0,
     customers: SEED_CUSTOMERS.map(function(c, i){ return { id:"seedc"+(i+1), name:c[0], total:c[1], paid:c[2] }; })
       .concat(SEED_CREDITORS.map(function(c, i){ return { id:"seedcr"+(i+1), name:c[0], total:c[1], paid:0, creditor:true }; })),
-    seeds:{ deferredV1:true, inventoryV1:true, yawmiaV1:true, instaYawmiaV1:true, creditorsV1:true } };
+    seeds:{ deferredV1:true, deferredV2:true, inventoryV1:true, yawmiaV1:true, instaYawmiaV1:true, creditorsV1:true } };
 }
 function load(){
   try{
@@ -571,6 +571,22 @@ function load(){
           if(!exists) s.customers.push({ id:sid, name:c[0], total:c[1], paid:c[2] });
         });
         s.seeds.deferredV1 = true;
+        try{ localStorage.setItem(LS_KEY, JSON.stringify(s)); }catch(e){}
+      }
+      // Migration (repair, once): some phones opened an older build whose
+      // deferred list was empty, so deferredV1 got marked done without adding
+      // anyone and the 39 customers never appeared. This second one-time pass
+      // adds any seed customer still missing (by its fixed seedc1..seedc39
+      // id), without removing or duplicating any existing customer — whether
+      // Ahmed added him himself or he came from the seed list — and without
+      // touching the creditors.
+      if(!s.seeds.deferredV2){
+        SEED_CUSTOMERS.forEach(function(c, i){
+          var sid = "seedc"+(i+1);
+          var exists = s.customers.some(function(x){ return x.id===sid; });
+          if(!exists) s.customers.push({ id:sid, name:c[0], total:c[1], paid:c[2] });
+        });
+        s.seeds.deferredV2 = true;
         try{ localStorage.setItem(LS_KEY, JSON.stringify(s)); }catch(e){}
       }
       // Migration: add the two people the shop owes money to (creditors) once,
