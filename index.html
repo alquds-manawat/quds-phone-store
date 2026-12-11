@@ -120,6 +120,13 @@
   .sale-row .amt b{color:var(--text)}
   .del{background:transparent;border:1px solid #7f2d2d;color:var(--red);border-radius:9px;padding:5px 11px;cursor:pointer;font-size:13px;min-height:36px}
   .editb{background:transparent;border:1px solid var(--line);color:var(--gold);border-radius:9px;padding:5px 11px;cursor:pointer;font-size:13px;min-height:36px}
+  .limit-box{padding:0 0 12px;border-bottom:1px solid var(--line)}
+  .limit-head{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px;color:var(--muted)}
+  .limit-head b{color:var(--text)}
+  .limit-bar{background:var(--bg2);border:1px solid var(--line);border-radius:999px;height:12px;overflow:hidden;margin-top:7px}
+  .limit-fill{height:100%;background:var(--gold);border-radius:999px;transition:width .3s}
+  .limit-fill.hot{background:var(--red)}
+  .limit-pct{font-size:12.5px;color:var(--muted);margin-top:5px}
   .hidden{display:none !important}
   .search{margin-bottom:10px}
   .totals{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-bottom:12px}
@@ -301,6 +308,7 @@ var SEED_WALLETS = [
   ["Etisalat","01156114817",0],["WE","01557255719",805.93],["Etisalat","01155790602",19]
 ];
 var SEED_INSTA = ["01026410162","01155790602","01146833558"];
+var DEFAULT_LIMIT = 200000;
 
 function uid(){ return Date.now().toString(36) + Math.random().toString(36).slice(2,8); }
 function todayKey(d){ d = d||new Date(); var m=("0"+(d.getMonth()+1)).slice(-2), day=("0"+d.getDate()).slice(-2); return d.getFullYear()+"-"+m+"-"+day; }
@@ -308,14 +316,17 @@ function fmt(n){ n = Number(n)||0; return (Math.round(n*100)/100).toLocaleString
 
 function seed(){
   var wallets = [];
-  SEED_WALLETS.forEach(function(w){ wallets.push({id:uid()+w[1], number:w[1], provider:w[0], kind:"wallet", balance:w[2]}); });
+  SEED_WALLETS.forEach(function(w){ wallets.push({id:uid()+w[1], number:w[1], provider:w[0], kind:"wallet", balance:w[2], limit:DEFAULT_LIMIT}); });
   SEED_INSTA.forEach(function(n){ wallets.push({id:uid()+n+"i", number:n, provider:"InstaPay", kind:"instapay", balance:0}); });
   return { wallets:wallets, inventory:[], sales:[] };
 }
 function load(){
   try{
     var raw = localStorage.getItem(LS_KEY);
-    if(raw){ var s = JSON.parse(raw); if(s && s.wallets && s.inventory && s.sales) return s; }
+    if(raw){ var s = JSON.parse(raw); if(s && s.wallets && s.inventory && s.sales){
+      s.wallets.forEach(function(w){ if(w.kind==="wallet" && !(Number(w.limit)>0)) w.limit = DEFAULT_LIMIT; });
+      return s;
+    } }
   }catch(e){}
   var s = seed(); save(s); return s;
 }
@@ -333,6 +344,7 @@ function toast(msg, err){
 function providerName(p){ return {"Vodafone":"فودافون","Etisalat":"اتصالات","WE":"WE","Orange":"أورانج","InstaPay":"انستاباي"}[p] || p; }
 function providerClass(p){ return {"Vodafone":"voda","Etisalat":"etis","WE":"we"}[p] || "other"; }
 function findWallet(id){ for(var i=0;i<state.wallets.length;i++) if(state.wallets[i].id===id) return state.wallets[i]; return null; }
+function walletLimit(w){ var l = Number(w && w.limit); return l>0 ? l : DEFAULT_LIMIT; }
 function esc(s){ return String(s==null?"":s).replace(/[&<>"']/g, function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]; }); }
 
 /* ---------- Navigation ---------- */
@@ -527,14 +539,32 @@ $("invList").addEventListener("click", function(e){
 
 /* ---------- Wallets screen ---------- */
 function walletRow(w, showKind){
-  return '<div class="item-row"><div class="grow"><div class="name"><span class="money">'+esc(w.number)+'</span> ' +
+  var isInsta = showKind==="instapay";
+  var html = '<div class="item-row"'+(isInsta ? '' : ' style="border-bottom:none;padding-bottom:6px"')+'><div class="grow"><div class="name"><span class="money">'+esc(w.number)+'</span> ' +
     '<span class="badge '+providerClass(w.provider)+'">'+esc(providerName(w.provider))+'</span></div>' +
-    '<div class="meta">'+(showKind==="instapay" ? "حساب انستاباي" : "محفظة كاش")+'</div></div>' +
+    '<div class="meta">'+(isInsta ? "حساب انستاباي" : "محفظة كاش")+'</div></div>' +
     '<div style="text-align:left"><div class="meta">الرصيد</div><div class="money" style="color:var(--gold);font-size:17px">'+fmt(w.balance)+' ج.م</div></div>' +
     '<button class="editb" data-bal="'+w.id+'">تعديل الرصيد</button></div>' +
     '<div class="hidden" id="baledit-'+w.id+'" style="padding:0 0 12px"><div class="row">' +
     '<input type="number" inputmode="decimal" step="any" id="balinput-'+w.id+'" value="'+w.balance+'">' +
     '<button class="btn small" data-balsave="'+w.id+'" style="flex:0 0 auto">حفظ</button></div></div>';
+  if(!isInsta){
+    var lim = walletLimit(w), bal = Number(w.balance)||0;
+    var pct = lim>0 ? (bal/lim)*100 : 0;
+    var pctTxt = (Math.round(pct*10)/10).toLocaleString("en-US",{minimumFractionDigits:0,maximumFractionDigits:1});
+    var width = Math.max(0, Math.min(100, pct));
+    var rem = lim - bal;
+    var remTxt = rem>=0 ? 'المتبقي: <b>'+fmt(rem)+' ج.م</b>' : 'تعدّى الليمت بـ: <b>'+fmt(-rem)+' ج.م</b>';
+    html += '<div class="limit-box"><div class="limit-head"><span>الليمت: <b class="money">'+fmt(lim)+' ج.م</b></span>' +
+      '<span>'+remTxt+'</span>' +
+      '<button class="editb" data-lim="'+w.id+'">تعديل الليمت</button></div>' +
+      '<div class="limit-bar"><div class="limit-fill'+(pct>=90 ? ' hot' : '')+'" style="width:'+width+'%"></div></div>' +
+      '<div class="limit-pct">الرصيد الحالي <span class="money">'+pctTxt+'%</span> من الليمت</div></div>' +
+      '<div class="hidden" id="limedit-'+w.id+'" style="padding:10px 0 12px;border-bottom:1px solid var(--line)"><div class="row">' +
+      '<input type="number" inputmode="decimal" step="any" min="0" id="liminput-'+w.id+'" value="'+lim+'">' +
+      '<button class="btn small" data-limsave="'+w.id+'" style="flex:0 0 auto">حفظ</button></div></div>';
+  }
+  return html;
 }
 function renderWallets(){
   var ws = state.wallets.filter(function(w){return w.kind==="wallet";});
@@ -551,6 +581,16 @@ function walletsClick(e){
     var v = parseFloat($("balinput-"+id).value);
     if(isNaN(v)){ toast("دخّل رصيد صح", true); return; }
     w.balance = v; save(state); toast("تم تحديث رصيد " + w.number); renderAll();
+    return;
+  }
+  var lb = e.target.closest("[data-lim]");
+  if(lb){ var lbox = $("limedit-"+lb.getAttribute("data-lim")); if(lbox) lbox.classList.toggle("hidden"); return; }
+  var lsb = e.target.closest("[data-limsave]");
+  if(lsb){
+    var lid = lsb.getAttribute("data-limsave"); var lw = findWallet(lid); if(!lw) return;
+    var lv = parseFloat($("liminput-"+lid).value);
+    if(!(lv>0)){ toast("دخّل ليمت صح أكبر من صفر", true); return; }
+    lw.limit = lv; save(state); toast("تم تحديث ليمت " + lw.number); renderAll();
   }
 }
 $("walletList").addEventListener("click", walletsClick);
@@ -561,7 +601,9 @@ $("newWalletBtn").addEventListener("click", function(){
   var dup = state.wallets.some(function(w){ return w.number===num && w.kind===newKindVal; });
   if(dup){ toast("الرقم ده مسجل قبل كده بنفس النوع", true); return; }
   var bal = parseFloat($("newBalance").value) || 0;
-  state.wallets.push({ id:uid(), number:num, provider:$("newProvider").value, kind:newKindVal, balance:bal });
+  var nw = { id:uid(), number:num, provider:$("newProvider").value, kind:newKindVal, balance:bal };
+  if(newKindVal==="wallet") nw.limit = DEFAULT_LIMIT;
+  state.wallets.push(nw);
   save(state);
   $("newNumber").value=""; $("newBalance").value="";
   toast("تمت إضافة الرقم"); renderAll();
