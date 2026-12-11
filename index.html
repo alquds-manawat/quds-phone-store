@@ -656,6 +656,25 @@ function load(){
         s.seeds.myFawryV1 = true;
         try{ localStorage.setItem(LS_KEY, JSON.stringify(s)); }catch(e){}
       }
+      // Correct imported sales to the yawmia work-day (the work day starts
+      // at 06:00): a sale recorded between 00:00 and 05:59 belongs to the
+      // previous calendar day. Recomputed from the saved timestamp (ts) on
+      // every load, so sales imported by older builds — which used the plain
+      // calendar date — are fixed on the phone without needing a re-import.
+      // This is what aligns الأرباح (من 1 ديسمبر), تقفيل اليوم and the
+      // wallet limits with the yawmia app.
+      if(Array.isArray(s.sales)){
+        var _wdChanged = false;
+        s.sales.forEach(function(x){
+          if(!(typeof x.id==="string" && x.id.indexOf("fb:")===0)) return;
+          var _ts = Number(x.ts)||0; if(!_ts) return;
+          var _d = new Date(_ts);
+          if(_d.getHours() < 6) _d.setDate(_d.getDate()-1);
+          var _wd = todayKey(_d);
+          if(_wd && x.date !== _wd){ x.date = _wd; _wdChanged = true; }
+        });
+        if(_wdChanged){ try{ localStorage.setItem(LS_KEY, JSON.stringify(s)); }catch(e){} }
+      }
       s.wallets.forEach(function(w){
         if(w.kind==="wallet"){
           if(!(Number(w.monthlyLimit)>0)) w.monthlyLimit = (Number(w.limit)>0) ? Number(w.limit) : DEFAULT_MONTHLY_LIMIT;
@@ -1569,6 +1588,22 @@ function fbQuerySince(coll, field, sinceStr){
 function fbProviderForNumber(n){
   return {"010":"Vodafone","011":"Etisalat","012":"Orange","015":"WE"}[String(n).slice(0,3)] || "Vodafone";
 }
+/* Work-day date, the same rule as the yawmia app: the work day starts at
+   06:00, so a timestamp between 00:00 and 05:59 belongs to the previous
+   calendar day. Imported sales are stored under this date — not the plain
+   calendar date — so الأرباح (من 1 ديسمبر), تقفيل اليوم and the wallet
+   limits line up with the yawmia app. */
+function fbWorkDateFromTs(ts){
+  var n = Number(ts)||0; if(!n) return "";
+  var d = new Date(n);
+  if(d.getHours() < 6) d.setDate(d.getDate()-1);
+  return todayKey(d);
+}
+function fbWorkDate(at){
+  var ts = Date.parse(at);
+  if(!isNaN(ts)){ var wd = fbWorkDateFromTs(ts); if(wd) return wd; }
+  return String(at||"").slice(0,10);
+}
 function fbDocId(d, f){
   var v = fbVal(f.docId);
   if(v) return String(v);
@@ -1623,13 +1658,26 @@ function fbApplyItems(docs){
 function fbApplySales(balDocs, svcDocs){
   var have = {};
   state.sales.forEach(function(s){ have[s.id] = 1; });
+  // Fix the work-day date of every already-imported sale from its saved
+  // timestamp first — this corrects sales that older builds imported with
+  // the plain calendar date, even ones outside the current fetch window.
+  state.sales.forEach(function(s){
+    if(!s.fb) return;
+    var wd0 = fbWorkDateFromTs(s.ts);
+    if(wd0 && s.date !== wd0) s.date = wd0;
+  });
   balDocs.forEach(function(d){
     var f = d.fields||{};
     var docId = fbDocId(d, f); if(!docId) return;
-    var id = "fb:b:" + docId; if(have[id]) return;
+    var id = "fb:b:" + docId;
     var at = String(fbVal(f.dateOfSale)||"");
-    var date = at.slice(0,10);
+    var date = fbWorkDate(at);
     if(!/^\d{4}-\d{2}-\d{2}$/.test(date)) return;
+    if(have[id]){
+      // Already imported: keep its work-day date correct.
+      state.sales.forEach(function(x){ if(x.id===id) x.date = date; });
+      return;
+    }
     state.sales.push({ id:id, fb:true, date:date, ts: Date.parse(at)||Date.now(), type:"balance",
       desc: String(fbVal(f.type)||""), price: Number(fbVal(f.price))||0,
       cost: Number(fbVal(f.cost))||0, profit: Number(fbVal(f.profit))||0 });
@@ -1640,7 +1688,7 @@ function fbApplySales(balDocs, svcDocs){
     var docId = fbDocId(d, f); if(!docId) return;
     var id = "fb:s:" + docId;
     var at = String(fbVal(f.serviceDate)||"");
-    var date = at.slice(0,10);
+    var date = fbWorkDate(at);
     if(!/^\d{4}-\d{2}-\d{2}$/.test(date)) return;
     var num = fbDigits(fbVal(f.phoneNumber));
     var money = Number(fbVal(f.money))||0, ocost = Number(fbVal(f.cost))||0;
@@ -1648,8 +1696,9 @@ function fbApplySales(balDocs, svcDocs){
     // The transferred amount is f.cost (المبلغ المحوّل); f.money is what the
     // customer paid (المدفوع). Profit / fees stay money − cost.
     if(have[id]){
-      // Already imported by an older build: correct its amount in place.
-      state.sales.forEach(function(x){ if(x.id===id) x.amount = ocost; });
+      // Already imported by an older build: correct its amount and its
+      // work-day date in place.
+      state.sales.forEach(function(x){ if(x.id===id){ x.amount = ocost; x.date = date; } });
       return;
     }
     var st = String(fbVal(f.serviceType)||"");
