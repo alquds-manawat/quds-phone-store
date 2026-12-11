@@ -1,10 +1,6 @@
 <!doctype html>
 <html lang="ar" dir="rtl">
 <head>
-<link rel="manifest" href="manifest.json">
-<link rel="icon" type="image/png" href="icon-192.png">
-<link rel="apple-touch-icon" href="icon-192.png">
-<meta name="theme-color" content="#0b1220">
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="color-scheme" content="light dark" />
@@ -187,7 +183,7 @@
   .totals{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-bottom:12px}
   @media (max-width:420px){ .totals{grid-template-columns:1fr 1fr} }
 </style>
-</head>
+<link rel="manifest" href="manifest.json" /><link rel="icon" type="image/png" sizes="192x192" href="icon-192.png" /><link rel="apple-touch-icon" href="icon-192.png" /><meta name="theme-color" content="#0b1220" /></head>
 <body>
 <div class="wrap">
   <h1>محل القدس</h1>
@@ -308,7 +304,7 @@
         <label>رقم انستاباي</label>
         <div class="wpick">
           <svg class="sic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.5" y2="16.5"/></svg>
-          <input id="instaPickInput" type="search" autocomplete="off" placeholder="ابحث برقم انستاباي أو الاسم…">
+          <input id="instaPickInput" type="search" autocomplete="off" placeholder="ابحث برقم انستاباي أو ترقيمه (1 / 2 / 3)…">
           <div class="wpick-list hidden" id="instaPickList"></div>
         </div>
         <label>نوع الخدمة</label>
@@ -469,6 +465,12 @@ var SEED_INSTA = ["01026410162","01155790602","01146833558"];
    These belong to the InstaPay accounts only — the cash wallets that share
    the same numbers are a different account and keep their own balances. */
 var SEED_INSTA_BALANCES = {"01026410162":2699,"01155790602":7800,"01146833558":700};
+/* InstaPay account codes Ahmed uses in the old app («سحب انستا 2»):
+   01026410162 = 1, 01155790602 = 2, 01146833558 = 3. */
+var SEED_INSTA_CODES = {"01026410162":1,"01155790602":2,"01146833558":3};
+/* Imported InstaPay rows at or before this moment are already reflected in the
+   set balances above (2699/7800/700), so only later rows auto-apply. */
+var INSTA_BASE_TS = Date.parse("2026-12-11T06:40:00+02:00");
 /* Deferred customers imported from the دفتر الأواجل screenshots: [name, total owed, paid] */
 var SEED_CUSTOMERS = [
   ["احمد انابيب",330000,195000],["احمد امبابي",67185,0],["احمد ابو عيشه",158000,138000],
@@ -538,10 +540,11 @@ function fmt(n){ n = Number(n)||0; return (Math.round(n*100)/100).toLocaleString
 function seed(){
   var wallets = [];
   SEED_WALLETS.forEach(function(w){ wallets.push({id:uid()+w[1], number:w[1], provider:w[0], kind:"wallet", balance:w[2], monthlyLimit:DEFAULT_MONTHLY_LIMIT, dailyLimit:DEFAULT_DAILY_LIMIT}); });
-  SEED_INSTA.forEach(function(n){ wallets.push({id:uid()+n+"i", number:n, provider:"InstaPay", kind:"instapay", balance:SEED_INSTA_BALANCES[n]||0}); });
+  SEED_INSTA.forEach(function(n){ wallets.push({id:uid()+n+"i", number:n, provider:"InstaPay", kind:"instapay", balance:SEED_INSTA_BALANCES[n]||0, code:SEED_INSTA_CODES[n]||null}); });
   return { wallets:wallets,
     inventory: SEED_INVENTORY.map(function(it, i){ return { id:"seedi"+(i+1), name:it[0], price:0, cost:it[2], qty:it[1] }; }),
     sales:[], closings:[], services:{ fawry:{balance:2395,set:true}, opay:{balance:644,set:true} }, accounts:{ capital:519457, cash:30000, myFawry:970 }, fbLastSync:0,
+    instaBaseTs: INSTA_BASE_TS, instaApplied: {},
     customers: SEED_CUSTOMERS.map(function(c, i){ return { id:"seedc"+(i+1), name:c[0], total:c[1], paid:c[2] }; })
       .concat(SEED_CREDITORS.map(function(c, i){ return { id:"seedcr"+(i+1), name:c[0], total:c[1], paid:0, creditor:true }; })),
     seeds:{ deferredV1:true, deferredV2:true, inventoryV1:true, yawmiaV1:true, instaYawmiaV1:true, creditorsV1:true, myFawryV1:true } };
@@ -641,7 +644,7 @@ function load(){
           if(iw){
             if(typeof iw.balance!=="number" || Number(iw.balance)===0) iw.balance = target;
           } else {
-            s.wallets.push({id:uid()+num+"i", number:num, provider:"InstaPay", kind:"instapay", balance:target});
+            s.wallets.push({id:uid()+num+"i", number:num, provider:"InstaPay", kind:"instapay", balance:target, code:SEED_INSTA_CODES[num]||null});
           }
         });
         s.seeds.instaYawmiaV1 = true;
@@ -701,12 +704,93 @@ function load(){
         s.wallets.push({id:uid()+"01030698250", number:"01030698250", provider:"Vodafone", kind:"wallet", balance:1433.81, monthlyLimit:DEFAULT_MONTHLY_LIMIT, dailyLimit:DEFAULT_DAILY_LIMIT});
         try{ localStorage.setItem(LS_KEY, JSON.stringify(s)); }catch(e){}
       }
+      // InstaPay numbering (01026410162 = 1, 01155790602 = 2, 01146833558 = 3)
+      // plus the auto-apply bookkeeping: the baseline is stored once and never
+      // moved, and instaApplied remembers which imported rows already moved a
+      // balance so re-running load/sync never applies one twice. Isolated in
+      // its own try/catch so it can never wipe the saved data.
+      try{
+        ensureInstaCodes(s);
+        if(typeof s.instaBaseTs!=="number" || !s.instaBaseTs) s.instaBaseTs = INSTA_BASE_TS;
+        if(!s.instaApplied || typeof s.instaApplied!=="object" || Array.isArray(s.instaApplied)) s.instaApplied = {};
+        try{ localStorage.setItem(LS_KEY, JSON.stringify(s)); }catch(e){}
+      }catch(e){}
       return s;
     } }
   }catch(e){}
   var s = seed(); save(s); return s;
 }
 function save(s){ try{ localStorage.setItem(LS_KEY, JSON.stringify(s)); }catch(e){} }
+
+/* ---------- InstaPay numbering + auto-apply from the old app ----------
+   Ahmed writes InstaPay operations in the old app by code («سحب انستا 2»).
+   The codes are: 01026410162 = 1, 01155790602 = 2, 01146833558 = 3.
+   Imported balance rows (type:"balance", fb:true) that name an InstaPay
+   account are applied to that account's balance exactly once — the same
+   logic the yawmia app uses. Rows at or before the baseline are already
+   inside the set balances (2699/7800/700) and never apply. */
+function ensureInstaCodes(s){
+  try{
+    if(!s || typeof s!=="object" || !Array.isArray(s.wallets)) return;
+    s.wallets.forEach(function(w){
+      if(!w || typeof w!=="object") return;
+      if(w.kind==="instapay" && (w.code==null || w.code==="") && SEED_INSTA_CODES[w.number]) w.code = SEED_INSTA_CODES[w.number];
+    });
+  }catch(e){}
+}
+function instaLabel(w){
+  if(w && w.kind==="instapay" && w.code!=null && w.code!=="") return "انستاباي " + w.code;
+  return providerName(w ? w.provider : "");
+}
+function applyImportedInsta(){
+  // Isolated on purpose: a failure here must never wipe or reset saved data.
+  try{
+    if(!state || typeof state!=="object") return false;
+    ensureInstaCodes(state);
+    if(typeof state.instaBaseTs!=="number" || !state.instaBaseTs) state.instaBaseTs = INSTA_BASE_TS;
+    if(!state.instaApplied || typeof state.instaApplied!=="object" || Array.isArray(state.instaApplied)) state.instaApplied = {};
+    if(!Array.isArray(state.sales) || !Array.isArray(state.wallets)) return false;
+    var changed = false;
+    state.sales.forEach(function(s){
+      try{
+        if(!s || typeof s!=="object") return;
+        if(s.type!=="balance" || !s.fb) return;
+        if(!s.id || state.instaApplied[s.id]) return;
+        var ts = Number(s.ts)||0;
+        if(!(ts > state.instaBaseTs)) return;
+        var desc = normDigits(s.desc||"").replace(/\s+/g," ").trim();
+        if(desc.indexOf("انستا")===-1 && desc.indexOf("اسنتا")===-1 && desc.indexOf("انسنا")===-1) return;
+        var acct = null;
+        // A full 11-digit number in the text wins over the short code.
+        var numRe = /(?:^|\D)(01\d{9})(?!\d)/g, nm;
+        while(!acct && (nm = numRe.exec(desc)) !== null){
+          state.wallets.forEach(function(w){
+            if(w && typeof w==="object" && w.kind==="instapay" && w.number===nm[1]) acct = w;
+          });
+        }
+        if(!acct){
+          var cm = desc.match(/(?:^|[\s\-_.])([1-9])(?=$|[\s\-_.])/);
+          if(cm){
+            var code = Number(cm[1]);
+            state.wallets.forEach(function(w){
+              if(w && typeof w==="object" && w.kind==="instapay" && Number(w.code)===code) acct = w;
+            });
+          }
+        }
+        if(!acct) return;
+        var price = Number(s.price)||0, cost = Number(s.cost)||0, profit = Number(s.profit)||0;
+        var bal = Number(acct.balance)||0;
+        if(desc.indexOf("سحب")===0) acct.balance = Math.round((bal + price)*100)/100;
+        else if(desc.indexOf("ايداع")===0 || desc.indexOf("إيداع")===0) acct.balance = Math.round((bal - cost)*100)/100;
+        else if(profit < 0) acct.balance = Math.round((bal - cost)*100)/100;
+        else acct.balance = Math.round((bal + price)*100)/100;
+        state.instaApplied[s.id] = 1;
+        changed = true;
+      }catch(e){}
+    });
+    return changed;
+  }catch(e){ return false; }
+}
 
 /* ---------- Theme (dark / light), saved ---------- */
 var THEME_KEY = "quds_phone_store_theme_v1";
@@ -719,6 +803,8 @@ function applyTheme(t, saveIt){
 }
 
 var state = load();
+/* Apply any imported InstaPay rows that arrived before this update (once each). */
+try{ if(applyImportedInsta()) save(state); }catch(e){}
 var editingItemId = null;
 var cashSvc = "withdraw", instaSvc = "withdraw", fawrySvc = "withdraw", opaySvc = "withdraw", newKindVal = "wallet";
 var walletSort = "desc";
@@ -879,11 +965,16 @@ function walletMatches(w, q){
   if(!q) return true;
   return normDigits(w.number).indexOf(q) !== -1 ||
     providerName(w.provider).toLowerCase().indexOf(q) !== -1 ||
+    instaLabel(w).toLowerCase().indexOf(q) !== -1 ||
     String(w.provider).toLowerCase().indexOf(q) !== -1;
 }
 /* Searchable wallet picker (Cash + InstaPay tabs) */
 var pickSel = { cash:null, insta:null };
-function pickerDisplay(w){ return w ? (w.number + " — " + providerName(w.provider)) : ""; }
+function pickerDisplay(w){
+  if(!w) return "";
+  if(w.kind==="instapay" && w.code!=null && w.code!=="") return instaLabel(w) + " — " + w.number;
+  return w.number + " — " + providerName(w.provider);
+}
 function renderPickerList(key){
   var kind = key==="cash" ? "wallet" : "instapay";
   var input = $(key+"PickInput"), list = $(key+"PickList");
@@ -894,7 +985,7 @@ function renderPickerList(key){
   if(!items.length){ list.innerHTML = '<div class="wpick-empty">لا توجد نتائج مطابقة للبحث</div>'; return; }
   list.innerHTML = items.map(function(w){
     return '<div class="wpick-item'+(pickSel[key]===w.id ? ' sel' : '')+'" data-pick="'+key+'" data-wid="'+w.id+'">' +
-      '<span><span class="money">'+esc(w.number)+'</span> <span class="badge '+providerClass(w.provider)+'">'+esc(providerName(w.provider))+'</span></span>' +
+      '<span><span class="money">'+esc(w.number)+'</span> <span class="badge '+providerClass(w.provider)+'">'+esc(instaLabel(w))+'</span></span>' +
       '<span class="money" style="color:var(--gold-text)">'+fmt(w.balance)+' ج.م</span></div>';
   }).join("");
 }
@@ -931,9 +1022,10 @@ function wirePicker(key){
 function renderBanner(bannerId, walletId, label){
   var w = findWallet(walletId);
   if(!w){ $(bannerId).innerHTML = '<div class="lbl">لا توجد أرقام مسجلة</div>'; return; }
-  $(bannerId).innerHTML = '<div class="lbl">الرصيد الحالي — '+label+'</div>' +
+  var dispLabel = (w.kind==="instapay" && w.code!=null && w.code!=="") ? instaLabel(w) : label;
+  $(bannerId).innerHTML = '<div class="lbl">الرصيد الحالي — '+esc(dispLabel)+'</div>' +
     '<div class="num">'+fmt(w.balance)+' ج.م</div>' +
-    '<div class="who"><span class="money">'+esc(w.number)+'</span> • '+esc(providerName(w.provider))+'</div>';
+    '<div class="who"><span class="money">'+esc(w.number)+'</span> • '+esc(instaLabel(w))+'</div>';
 }
 function renderDaily(containerId, kind){
   var t = todayKey();
@@ -947,7 +1039,7 @@ function renderDaily(containerId, kind){
       }
     });
     return '<div class="item-row"><div class="grow"><div class="name"><span class="money">'+esc(w.number)+'</span> ' +
-      '<span class="badge '+providerClass(w.provider)+'">'+esc(providerName(w.provider))+'</span></div>' +
+      '<span class="badge '+providerClass(w.provider)+'">'+esc(instaLabel(w))+'</span></div>' +
       '<div class="meta">دخل النهاردة (سحب): '+fmt(inn)+' ج.م • طلع النهاردة (إيداع): '+fmt(out)+' ج.م • عمليات النهاردة: '+cnt+'</div></div>' +
       '<div style="text-align:left"><div class="meta">الرصيد الحالي</div><div class="money" style="color:var(--gold-text);font-size:17px">'+fmt(w.balance)+' ج.م</div></div></div>';
   }).join("") + '</div>';
@@ -1128,9 +1220,9 @@ function walletRow(w, showKind){
   }
   var html = '<div class="wallet-block'+(low ? ' low' : '')+'">' +
     '<div class="item-row"'+(isInsta ? '' : ' style="border-bottom:none;padding-bottom:6px"')+'><div class="grow"><div class="name"><span class="money">'+esc(w.number)+'</span> ' +
-    '<span class="badge '+providerClass(w.provider)+'">'+esc(providerName(w.provider))+'</span>' +
+    '<span class="badge '+providerClass(w.provider)+'">'+esc(instaLabel(w))+'</span>' +
     (low ? ' <span class="badge lowb">قربت تخلص</span>' : '') + '</div>' +
-    '<div class="meta">'+(isInsta ? "حساب انستاباي" : "محفظة كاش")+'</div>' +
+    '<div class="meta">'+(isInsta ? ((w.code!=null && w.code!=="") ? "حساب " + instaLabel(w) : "حساب انستاباي") : "محفظة كاش")+'</div>' +
     warn + '</div>' +
     '<div style="text-align:left"><div class="meta">الرصيد</div><div class="money" style="color:var(--gold-text);font-size:17px">'+fmt(w.balance)+' ج.م</div></div>' +
     '<button class="editb" data-bal="'+w.id+'">تعديل الرصيد</button></div>' +
@@ -1210,6 +1302,7 @@ $("newWalletBtn").addEventListener("click", function(){
   var bal = parseFloat($("newBalance").value) || 0;
   var nw = { id:uid(), number:num, provider:$("newProvider").value, kind:newKindVal, balance:bal };
   if(newKindVal==="wallet"){ nw.monthlyLimit = DEFAULT_MONTHLY_LIMIT; nw.dailyLimit = DEFAULT_DAILY_LIMIT; }
+  if(newKindVal==="instapay" && SEED_INSTA_CODES[num]) nw.code = SEED_INSTA_CODES[num];
   state.wallets.push(nw);
   save(state);
   $("newNumber").value=""; $("newBalance").value="";
@@ -1244,8 +1337,10 @@ function renderSales(){
   $("salesList").innerHTML = day.map(function(s){
     var head, lines;
     if(s.type==="cash" || s.type==="instapay"){
-      head = '<span class="badge '+(s.service==="withdraw"?"in":"out")+'">'+(s.service==="withdraw"?"سحب":"إيداع")+'</span> ' + esc(typeLabel(s));
-      lines = 'رقم المحفظة: <b class="money">'+esc(s.number||"")+'</b> ('+esc(providerName(s.provider))+')<br>' +
+      var sw = s.walletId ? findWallet(s.walletId) : null;
+      var sLabel = (s.type==="instapay" && sw && sw.code!=null && sw.code!=="") ? instaLabel(sw) : typeLabel(s);
+      head = '<span class="badge '+(s.service==="withdraw"?"in":"out")+'">'+(s.service==="withdraw"?"سحب":"إيداع")+'</span> ' + esc(sLabel);
+      lines = 'رقم المحفظة: <b class="money">'+esc(s.number||"")+'</b> ('+esc(sw ? instaLabel(sw) : providerName(s.provider))+')<br>' +
         'المبلغ المحوّل: <b>'+fmt(s.amount)+' ج.م</b> • المدفوع / الرسوم: <b>'+fmt(s.cost)+' ج.م</b> • الربح: <b>'+fmt(s.profit)+' ج.م</b>';
     } else if(s.type==="fawry" || s.type==="opay"){
       head = '<span class="badge '+(s.service==="withdraw"?"in":"out")+'">'+(s.service==="withdraw"?"سحب":"إيداع")+'</span> ' + esc(typeLabel(s));
@@ -1734,6 +1829,7 @@ function syncFromOldApp(manual){
     fbApplyWallets(res[0]);
     fbApplyItems(res[1]);
     fbApplySales(res[2], res[3]);
+    applyImportedInsta();
     state.fbLastSync = Date.now();
     fbBusy = false; fbFailed = false;
     save(state);
