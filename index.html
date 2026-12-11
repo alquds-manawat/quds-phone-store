@@ -328,6 +328,10 @@
   <!-- ===== SALES ===== -->
   <section id="scr-sales" class="screen">
     <div class="card">
+      <button class="btn secondary" id="fbSyncBtn" style="margin-top:0">🔄 تحديث من التطبيق القديم</button>
+      <div id="fbSyncLine" style="font-size:13px;color:var(--muted);margin-top:8px;text-align:center;line-height:1.8"></div>
+    </div>
+    <div class="card">
       <label>اليوم</label>
       <input id="salesDate" type="date">
     </div>
@@ -504,7 +508,7 @@ function seed(){
   SEED_INSTA.forEach(function(n){ wallets.push({id:uid()+n+"i", number:n, provider:"InstaPay", kind:"instapay", balance:0}); });
   return { wallets:wallets,
     inventory: SEED_INVENTORY.map(function(it, i){ return { id:"seedi"+(i+1), name:it[0], price:0, cost:it[2], qty:it[1] }; }),
-    sales:[], closings:[], services:{ fawry:{balance:0,set:false}, opay:{balance:0,set:false} }, accounts:{ capital:0, cash:0 },
+    sales:[], closings:[], services:{ fawry:{balance:0,set:false}, opay:{balance:0,set:false} }, accounts:{ capital:0, cash:0 }, fbLastSync:0,
     customers: SEED_CUSTOMERS.map(function(c, i){ return { id:"seedc"+(i+1), name:c[0], total:c[1], paid:c[2] }; }),
     seeds:{ deferredV1:true, inventoryV1:true } };
 }
@@ -515,6 +519,7 @@ function load(){
       if(!Array.isArray(s.closings)) s.closings = [];
       if(!s.services) s.services = {};
       if(!s.accounts || typeof s.accounts!=="object") s.accounts = { capital:0, cash:0 };
+      if(typeof s.fbLastSync!=="number") s.fbLastSync = 0;
       if(typeof s.accounts.capital!=="number") s.accounts.capital = 0;
       if(typeof s.accounts.cash!=="number") s.accounts.cash = 0;
       if(!Array.isArray(s.customers)) s.customers = [];
@@ -1080,7 +1085,7 @@ $("newWalletBtn").addEventListener("click", function(){
 /* ---------- Sales report ---------- */
 function typeLabel(s){
   if(s.type==="accessory") return "اكسسوار: " + (s.itemName||"");
-  if(s.type==="balance") return "شحن رصيد: " + (s.desc||"");
+  if(s.type==="balance") return s.fb ? (s.desc||"من التطبيق القديم") : "شحن رصيد: " + (s.desc||"");
   if(s.type==="cash") return "كاش";
   if(s.type==="fawry") return "فوري";
   if(s.type==="opay") return "أوباي";
@@ -1127,8 +1132,11 @@ $("salesList").addEventListener("click", function(e){
   var b = e.target.closest("[data-del]"); if(!b) return;
   var id = b.getAttribute("data-del");
   var s = state.sales.filter(function(x){return x.id===id;})[0]; if(!s) return;
+  // Sales mirrored from the old app (fb:) never changed local balances/stock here —
+  // balances come from the old app itself — so deleting one must not reverse anything.
+  var isFb = typeof s.id==="string" && s.id.indexOf("fb:")===0;
   // Reverse balance/stock effects on delete
-  if((s.type==="cash" || s.type==="instapay") && s.walletId){
+  if(!isFb && (s.type==="cash" || s.type==="instapay") && s.walletId){
     var w = findWallet(s.walletId);
     if(w){ if(s.service==="deposit") w.balance += Number(s.amount)||0; else w.balance -= Number(s.amount)||0; }
   }
@@ -1352,8 +1360,175 @@ $("accountsClose").addEventListener("click", function(e){
   }
 });
 
+/* ---------- Old app: read-only live sync from Firebase (Firestore REST) ----------
+   The old app (phone-store-f967b.web.app) stores its data in Firestore project
+   phone-store-f967b. This reads it the same way the yawmia app does: wallets and
+   inventory are mirrored (balance / qty / cost), and sales from the last 31 days
+   are imported once with fb: ids so re-syncing never duplicates them.
+   Local-only data (الأواجل customers, Fawry/OPay balances, capital, cash) is
+   never touched by the sync. */
+var FB_KEY = "AIzaSyAXRIhzqLuiEC_nHdl5P91o2a09g1Q-K5Y";
+var FB_BASE = "https://firestore.googleapis.com/v1/projects/phone-store-f967b/databases/(default)/documents";
+/* Numbers Ahmed removed from the old app: never show them here */
+var FB_GONE = ["01016061259","01028689701"];
+var FB_SALES_DAYS = 31;
+var fbBusy = false, fbFailed = false;
+function fbDigits(s){
+  return String(s==null?"":s)
+    .replace(/[٠-٩]/g, function(c){ return "٠١٢٣٤٥٦٧٨٩".indexOf(c); })
+    .replace(/[^0-9]/g, "");
+}
+function fbVal(f){
+  if(!f) return null;
+  if(f.integerValue!=null) return Number(f.integerValue);
+  if(f.doubleValue!=null) return Number(f.doubleValue);
+  if(f.stringValue!=null) return f.stringValue;
+  if(f.timestampValue!=null) return f.timestampValue;
+  return null;
+}
+function fbFetch(url, opts){
+  return fetch(url, opts).then(function(r){ if(!r.ok) throw new Error("fb "+r.status); return r.json(); });
+}
+function fbListAll(coll){
+  var docs = [];
+  function page(tok){
+    var u = FB_BASE + "/" + coll + "?pageSize=300&key=" + FB_KEY + (tok ? "&pageToken=" + encodeURIComponent(tok) : "");
+    return fbFetch(u, {cache:"no-store"}).then(function(j){
+      (j.documents||[]).forEach(function(d){ docs.push(d); });
+      return j.nextPageToken ? page(j.nextPageToken) : docs;
+    });
+  }
+  return page(null);
+}
+function fbQuerySince(coll, field, sinceStr){
+  var q = { structuredQuery: { from: [{collectionId: coll}],
+    where: { fieldFilter: { field: {fieldPath: field}, op: "GREATER_THAN_OR_EQUAL", value: {stringValue: sinceStr} } },
+    orderBy: [{ field: {fieldPath: field}, direction: "ASCENDING" }], limit: 1000 } };
+  return fbFetch(FB_BASE + ":runQuery?key=" + FB_KEY, { method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify(q), cache:"no-store" })
+    .then(function(arr){
+      return (arr||[]).filter(function(x){ return x.document; }).map(function(x){ return x.document; });
+    });
+}
+function fbProviderForNumber(n){
+  return {"010":"Vodafone","011":"Etisalat","012":"Orange","015":"WE"}[String(n).slice(0,3)] || "Vodafone";
+}
+function fbDocId(d, f){
+  var v = fbVal(f.docId);
+  if(v) return String(v);
+  return (d.name||"").split("/").pop() || "";
+}
+function renderFbLine(){
+  var el = $("fbSyncLine"); if(!el) return;
+  var btn = $("fbSyncBtn");
+  if(btn){ btn.disabled = fbBusy; btn.textContent = fbBusy ? "جاري التحديث من التطبيق القديم…" : "🔄 تحديث من التطبيق القديم"; }
+  if(fbBusy){ el.textContent = ""; return; }
+  if(fbFailed){ el.textContent = "تعذر التحديث من التطبيق القديم — تحقق من النت"; el.style.color = "var(--red)"; return; }
+  el.style.color = "var(--muted)";
+  if(state.fbLastSync){
+    var d = new Date(state.fbLastSync);
+    var t = "";
+    try{ t = d.toLocaleString("ar-EG"); }catch(e){ t = d.toString(); }
+    el.textContent = "آخر تحديث من التطبيق القديم: " + t;
+  } else el.textContent = "";
+}
+function fbApplyWallets(docs){
+  docs.forEach(function(d){
+    var f = d.fields||{};
+    var num = fbDigits(fbVal(f.phoneNumber));
+    if(!num || num.length < 8) return;
+    if(FB_GONE.indexOf(num) >= 0) return;
+    var amt = Number(fbVal(f.walletAmount))||0;
+    var lim = Number(fbVal(f.walletLimit))||0;
+    var w = null;
+    state.wallets.forEach(function(x){ if(x.kind==="wallet" && x.number===num) w = x; });
+    if(w){ w.balance = amt; }
+    else {
+      state.wallets.push({ id:uid(), number:num, provider:fbProviderForNumber(num), kind:"wallet",
+        balance:amt, monthlyLimit: lim>0 ? lim : DEFAULT_MONTHLY_LIMIT, dailyLimit: DEFAULT_DAILY_LIMIT });
+    }
+  });
+  // The two removed numbers must never appear, even if an older copy has them
+  state.wallets = state.wallets.filter(function(x){ return !(x.kind==="wallet" && FB_GONE.indexOf(x.number)>=0); });
+}
+function fbApplyItems(docs){
+  docs.forEach(function(d){
+    var f = d.fields||{};
+    var name = String(fbVal(f.itemName)||"").trim();
+    if(!name) name = decodeURIComponent((d.name||"").split("/").pop()||"").trim();
+    if(!name) return;
+    var qty = Number(fbVal(f.quantity))||0, cost = Number(fbVal(f.itemCost))||0;
+    var it = null;
+    state.inventory.forEach(function(x){ if(x.name===name) it = x; });
+    if(it){ it.qty = qty; it.cost = cost; }
+    else state.inventory.push({ id:uid(), name:name, price:0, cost:cost, qty:qty });
+  });
+}
+function fbApplySales(balDocs, svcDocs){
+  var have = {};
+  state.sales.forEach(function(s){ have[s.id] = 1; });
+  balDocs.forEach(function(d){
+    var f = d.fields||{};
+    var docId = fbDocId(d, f); if(!docId) return;
+    var id = "fb:b:" + docId; if(have[id]) return;
+    var at = String(fbVal(f.dateOfSale)||"");
+    var date = at.slice(0,10);
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(date)) return;
+    state.sales.push({ id:id, fb:true, date:date, ts: Date.parse(at)||Date.now(), type:"balance",
+      desc: String(fbVal(f.type)||""), price: Number(fbVal(f.price))||0,
+      cost: Number(fbVal(f.cost))||0, profit: Number(fbVal(f.profit))||0 });
+    have[id] = 1;
+  });
+  svcDocs.forEach(function(d){
+    var f = d.fields||{};
+    var docId = fbDocId(d, f); if(!docId) return;
+    var id = "fb:s:" + docId; if(have[id]) return;
+    var at = String(fbVal(f.serviceDate)||"");
+    var date = at.slice(0,10);
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(date)) return;
+    var num = fbDigits(fbVal(f.phoneNumber));
+    var money = Number(fbVal(f.money))||0, ocost = Number(fbVal(f.cost))||0;
+    var fee = Math.round((money - ocost)*100)/100;
+    var st = String(fbVal(f.serviceType)||"");
+    var svc = st.indexOf("سحب")===0 ? "withdraw"
+      : (st.indexOf("إيداع")===0 || st.indexOf("ايداع")===0) ? "deposit"
+      : (fee < 0 ? "deposit" : "withdraw");
+    var w = null;
+    state.wallets.forEach(function(x){ if(x.kind==="wallet" && x.number===num) w = x; });
+    state.sales.push({ id:id, fb:true, date:date, ts: Date.parse(at)||Date.now(), type:"cash",
+      walletId: w ? w.id : null, number: num, provider: w ? w.provider : "",
+      service: svc, amount: money, cost: fee, profit: fee });
+    have[id] = 1;
+  });
+}
+function syncFromOldApp(manual){
+  if(fbBusy) return;
+  fbBusy = true; fbFailed = false; renderFbLine();
+  var sinceD = new Date(Date.now() - FB_SALES_DAYS*86400000);
+  var since = todayKey(sinceD) + "T00:00:00";
+  Promise.all([
+    fbListAll("wallet"),
+    fbListAll("storeItems"),
+    fbQuerySince("balance", "dateOfSale", since),
+    fbQuerySince("service", "serviceDate", since)
+  ]).then(function(res){
+    fbApplyWallets(res[0]);
+    fbApplyItems(res[1]);
+    fbApplySales(res[2], res[3]);
+    state.fbLastSync = Date.now();
+    fbBusy = false; fbFailed = false;
+    save(state);
+    renderAll();
+    if(manual) toast("تم التحديث من التطبيق القديم");
+  }).catch(function(){
+    // No connection / read failed: keep working with the locally saved data, delete nothing
+    fbBusy = false; fbFailed = true;
+    renderFbLine();
+  });
+}
+$("fbSyncBtn").addEventListener("click", function(){ syncFromOldApp(true); });
+
 /* ---------- Render all ---------- */
-function renderAll(){ renderAcc(); renderCash(); renderFawry(); renderOpay(); renderInsta(); renderInventory(); renderWallets(); renderSales(); renderClosing(); renderAccounts(); renderDeferred(); }
+function renderAll(){ renderAcc(); renderCash(); renderFawry(); renderOpay(); renderInsta(); renderInventory(); renderWallets(); renderSales(); renderClosing(); renderAccounts(); renderDeferred(); renderFbLine(); }
 
 $("themeSeg").addEventListener("click", function(e){
   var b = e.target.closest("button"); if(!b) return;
@@ -1364,6 +1539,7 @@ wirePicker("cash");
 wirePicker("insta");
 $("salesDate").value = todayKey();
 renderAll();
+syncFromOldApp(false);
 })();
 </script>
 </body>
