@@ -484,6 +484,14 @@ function load(){
           if(!(Number(w.dailyLimit)>0)) w.dailyLimit = DEFAULT_DAILY_LIMIT;
         }
       });
+      var wrongBalWallet = null;
+      s.wallets.forEach(function(w){
+        if(w.kind==="wallet" && w.number==="01069292510" && Number(w.balance)===1433.81) wrongBalWallet = w;
+      });
+      if(wrongBalWallet){
+        wrongBalWallet.balance = 21635.75;
+        try{ localStorage.setItem(LS_KEY, JSON.stringify(s)); }catch(e){}
+      }
       var hasNewWallet = s.wallets.some(function(w){ return w.kind==="wallet" && w.number==="01030698250"; });
       if(!hasNewWallet){
         s.wallets.push({id:uid()+"01030698250", number:"01030698250", provider:"Vodafone", kind:"wallet", balance:1433.81, monthlyLimit:DEFAULT_MONTHLY_LIMIT, dailyLimit:DEFAULT_DAILY_LIMIT});
