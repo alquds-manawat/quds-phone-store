@@ -508,9 +508,9 @@ function seed(){
   SEED_INSTA.forEach(function(n){ wallets.push({id:uid()+n+"i", number:n, provider:"InstaPay", kind:"instapay", balance:0}); });
   return { wallets:wallets,
     inventory: SEED_INVENTORY.map(function(it, i){ return { id:"seedi"+(i+1), name:it[0], price:0, cost:it[2], qty:it[1] }; }),
-    sales:[], closings:[], services:{ fawry:{balance:0,set:false}, opay:{balance:0,set:false} }, accounts:{ capital:0, cash:0 }, fbLastSync:0,
+    sales:[], closings:[], services:{ fawry:{balance:2395,set:true}, opay:{balance:644,set:true} }, accounts:{ capital:519457, cash:30000 }, fbLastSync:0,
     customers: SEED_CUSTOMERS.map(function(c, i){ return { id:"seedc"+(i+1), name:c[0], total:c[1], paid:c[2] }; }),
-    seeds:{ deferredV1:true, inventoryV1:true } };
+    seeds:{ deferredV1:true, inventoryV1:true, yawmiaV1:true } };
 }
 function load(){
   try{
@@ -554,6 +554,18 @@ function load(){
         if(!s.services[k] || typeof s.services[k].balance!=="number") s.services[k] = {balance:0, set:false};
         if(typeof s.services[k].set!=="boolean") s.services[k].set = false;
       });
+      // Migration (once): seed the accounts-closing figures from the latest
+      // yawmia day closing, only where the user has not set a value himself yet.
+      // Capital 519457, cash in drawer 30000, Fawry 2395, OPay 644.
+      // InstaPay balances are intentionally left untouched.
+      if(!s.seeds.yawmiaV1){
+        if(!(Number(s.accounts.capital)>0)) s.accounts.capital = 519457;
+        if(!(Number(s.accounts.cash)>0)) s.accounts.cash = 30000;
+        if(!s.services.fawry.set){ s.services.fawry.balance = 2395; s.services.fawry.set = true; }
+        if(!s.services.opay.set){ s.services.opay.balance = 644; s.services.opay.set = true; }
+        s.seeds.yawmiaV1 = true;
+        try{ localStorage.setItem(LS_KEY, JSON.stringify(s)); }catch(e){}
+      }
       s.wallets.forEach(function(w){
         if(w.kind==="wallet"){
           if(!(Number(w.monthlyLimit)>0)) w.monthlyLimit = (Number(w.limit)>0) ? Number(w.limit) : DEFAULT_MONTHLY_LIMIT;
