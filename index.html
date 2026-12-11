@@ -139,6 +139,22 @@
   .alert-banner .aline .rem{color:#fca5a5;font-weight:800;text-align:left}
   .hidden{display:none !important}
   .search{margin-bottom:10px}
+  .search-wrap{position:relative;margin-bottom:10px}
+  .search-wrap svg,.wpick .sic{position:absolute;right:12px;width:20px;height:20px;color:var(--muted);pointer-events:none;z-index:2}
+  .search-wrap svg{top:50%;transform:translateY(-50%)}
+  .search-wrap input{padding-right:40px}
+  .wpick{position:relative}
+  .wpick .sic{top:12px}
+  .wpick input{padding-right:40px}
+  .wpick-list{
+    position:absolute;top:calc(100% + 6px);right:0;left:0;z-index:30;
+    background:var(--card2);border:1px solid var(--line);border-radius:12px;
+    max-height:264px;overflow-y:auto;box-shadow:0 12px 26px rgba(0,0,0,.45);
+  }
+  .wpick-item{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:11px 12px;cursor:pointer;border-bottom:1px solid var(--line);font-size:15px}
+  .wpick-item:last-child{border-bottom:none}
+  .wpick-item.sel{background:var(--gold-soft)}
+  .wpick-empty{padding:14px;text-align:center;color:var(--muted);font-size:14px}
   .totals{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-bottom:12px}
   @media (max-width:420px){ .totals{grid-template-columns:1fr 1fr} }
 </style>
@@ -176,7 +192,11 @@
       <div class="balance-banner" id="cashBanner"></div>
       <div class="card">
         <label>رقم المحفظة</label>
-        <select id="cashWallet"></select>
+        <div class="wpick">
+          <svg class="sic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.5" y2="16.5"/></svg>
+          <input id="cashPickInput" type="search" autocomplete="off" placeholder="ابحث برقم المحفظة أو الشركة…">
+          <div class="wpick-list hidden" id="cashPickList"></div>
+        </div>
         <label>نوع الخدمة</label>
         <div class="seg" id="cashService">
           <button data-svc="withdraw" class="active">سحب</button>
@@ -210,7 +230,11 @@
       <div class="balance-banner" id="instaBanner"></div>
       <div class="card">
         <label>رقم انستاباي</label>
-        <select id="instaWallet"></select>
+        <div class="wpick">
+          <svg class="sic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.5" y2="16.5"/></svg>
+          <input id="instaPickInput" type="search" autocomplete="off" placeholder="ابحث برقم انستاباي أو الاسم…">
+          <div class="wpick-list hidden" id="instaPickList"></div>
+        </div>
         <label>نوع الخدمة</label>
         <div class="seg" id="instaService">
           <button data-svc="withdraw" class="active">سحب</button>
@@ -266,6 +290,10 @@
     <div id="lowAlert"></div>
     <div class="note">أرصدة انستاباي بادئة من صفر — حدّد الرصيد الافتتاحي لكل رقم من زرار «تعديل الرصيد» تحت.</div>
     <h2>محافظ الكاش</h2>
+    <div class="search-wrap">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.5" y2="16.5"/></svg>
+      <input id="walletSearch" type="search" autocomplete="off" placeholder="ابحث برقم المحفظة أو الشركة…">
+    </div>
     <div class="seg" id="walletSort" style="margin-bottom:10px">
       <button data-sort="desc" class="active">الأعلى رصيد أولاً</button>
       <button data-sort="asc">الأقل رصيد أولاً</button>
@@ -359,6 +387,7 @@ var state = load();
 var editingItemId = null;
 var cashSvc = "withdraw", instaSvc = "withdraw", newKindVal = "wallet";
 var walletSort = "desc";
+var walletQuery = "";
 
 function $(id){ return document.getElementById(id); }
 function toast(msg, err){
@@ -458,13 +487,67 @@ $("accSellBtn").addEventListener("click", function(){
 });
 
 /* ---------- Sell: cash / instapay ---------- */
-function walletOptions(kind){
-  return state.wallets.filter(function(w){return w.kind===kind;}).map(function(w){
-    return '<option value="'+w.id+'">'+esc(w.number)+' — '+esc(providerName(w.provider))+' — الرصيد: '+fmt(w.balance)+' ج.م</option>';
+function normDigits(s){
+  return String(s==null?"":s)
+    .replace(/[٠-٩]/g, function(c){ return "٠١٢٣٤٥٦٧٨٩".indexOf(c); })
+    .replace(/[۰-۹]/g, function(c){ return "۰۱۲۳۴۵۶۷۸۹".indexOf(c); });
+}
+function walletMatches(w, q){
+  q = normDigits(q).trim().toLowerCase();
+  if(!q) return true;
+  return normDigits(w.number).indexOf(q) !== -1 ||
+    providerName(w.provider).toLowerCase().indexOf(q) !== -1 ||
+    String(w.provider).toLowerCase().indexOf(q) !== -1;
+}
+/* Searchable wallet picker (Cash + InstaPay tabs) */
+var pickSel = { cash:null, insta:null };
+function pickerDisplay(w){ return w ? (w.number + " — " + providerName(w.provider)) : ""; }
+function renderPickerList(key){
+  var kind = key==="cash" ? "wallet" : "instapay";
+  var input = $(key+"PickInput"), list = $(key+"PickList");
+  var q = input.value;
+  var sel = findWallet(pickSel[key]);
+  if(sel && q === pickerDisplay(sel)) q = "";
+  var items = state.wallets.filter(function(w){ return w.kind===kind && walletMatches(w, q); });
+  if(!items.length){ list.innerHTML = '<div class="wpick-empty">لا توجد نتائج مطابقة للبحث</div>'; return; }
+  list.innerHTML = items.map(function(w){
+    return '<div class="wpick-item'+(pickSel[key]===w.id ? ' sel' : '')+'" data-pick="'+key+'" data-wid="'+w.id+'">' +
+      '<span><span class="money">'+esc(w.number)+'</span> <span class="badge '+providerClass(w.provider)+'">'+esc(providerName(w.provider))+'</span></span>' +
+      '<span class="money" style="color:var(--gold)">'+fmt(w.balance)+' ج.م</span></div>';
   }).join("");
 }
-function renderBanner(bannerId, selectId, label){
-  var w = findWallet($(selectId).value);
+function openPicker(key){ renderPickerList(key); $(key+"PickList").classList.remove("hidden"); }
+function closePicker(key){
+  $(key+"PickList").classList.add("hidden");
+  var sel = findWallet(pickSel[key]);
+  $(key+"PickInput").value = sel ? pickerDisplay(sel) : "";
+}
+function syncPicker(key, kind){
+  var cur = findWallet(pickSel[key]);
+  if(!cur || cur.kind!==kind){
+    var first = state.wallets.filter(function(w){ return w.kind===kind; })[0];
+    pickSel[key] = first ? first.id : null;
+    cur = first || null;
+  }
+  var input = $(key+"PickInput");
+  if(document.activeElement !== input) input.value = cur ? pickerDisplay(cur) : "";
+}
+function wirePicker(key){
+  var input = $(key+"PickInput");
+  input.addEventListener("focus", function(){ input.select(); openPicker(key); });
+  input.addEventListener("input", function(){ openPicker(key); });
+  input.addEventListener("blur", function(){ setTimeout(function(){ closePicker(key); }, 160); });
+  $(key+"PickList").addEventListener("mousedown", function(e){
+    var it = e.target.closest("[data-pick]"); if(!it) return;
+    e.preventDefault();
+    pickSel[key] = it.getAttribute("data-wid");
+    closePicker(key);
+    if(key==="cash") renderBanner("cashBanner", pickSel.cash, "محفظة الكاش");
+    else renderBanner("instaBanner", pickSel.insta, "انستاباي");
+  });
+}
+function renderBanner(bannerId, walletId, label){
+  var w = findWallet(walletId);
   if(!w){ $(bannerId).innerHTML = '<div class="lbl">لا توجد أرقام مسجلة</div>'; return; }
   $(bannerId).innerHTML = '<div class="lbl">الرصيد الحالي — '+label+'</div>' +
     '<div class="num">'+fmt(w.balance)+' ج.م</div>' +
@@ -488,24 +571,18 @@ function renderDaily(containerId, kind){
   }).join("") + '</div>';
 }
 function renderCash(){
-  var sel = $("cashWallet"); var cur = sel.value;
-  sel.innerHTML = walletOptions("wallet");
-  if(cur && findWallet(cur)) sel.value = cur;
-  renderBanner("cashBanner","cashWallet","محفظة الكاش");
+  syncPicker("cash","wallet");
+  renderBanner("cashBanner", pickSel.cash, "محفظة الكاش");
   renderDaily("cashDaily","wallet");
 }
 function renderInsta(){
-  var sel = $("instaWallet"); var cur = sel.value;
-  sel.innerHTML = walletOptions("instapay");
-  if(cur && findWallet(cur)) sel.value = cur;
-  renderBanner("instaBanner","instaWallet","انستاباي");
+  syncPicker("insta","instapay");
+  renderBanner("instaBanner", pickSel.insta, "انستاباي");
   renderDaily("instaDaily","instapay");
 }
-$("cashWallet").addEventListener("change", function(){ renderBanner("cashBanner","cashWallet","محفظة الكاش"); });
-$("instaWallet").addEventListener("change", function(){ renderBanner("instaBanner","instaWallet","انستاباي"); });
 
-function doTransfer(kind, svc, selectId, amountId, costId){
-  var w = findWallet($(selectId).value);
+function doTransfer(kind, svc, walletId, amountId, costId){
+  var w = findWallet(walletId);
   if(!w){ toast("اختار رقم الأول", true); return; }
   var amount = parseFloat($(amountId).value), cost = parseFloat($(costId).value) || 0;
   if(!(amount>0)){ toast("دخّل المبلغ المحوّل", true); return; }
@@ -517,8 +594,8 @@ function doTransfer(kind, svc, selectId, amountId, costId){
   toast((svc==="deposit" ? "تم تسجيل إيداع " : "تم تسجيل سحب ") + fmt(amount) + " ج.م — الرصيد الجديد: " + fmt(w.balance) + " ج.م");
   renderAll();
 }
-$("cashBtn").addEventListener("click", function(){ doTransfer("cash", cashSvc, "cashWallet", "cashAmount", "cashCost"); });
-$("instaBtn").addEventListener("click", function(){ doTransfer("instapay", instaSvc, "instaWallet", "instaAmount", "instaCost"); });
+$("cashBtn").addEventListener("click", function(){ doTransfer("cash", cashSvc, pickSel.cash, "cashAmount", "cashCost"); });
+$("instaBtn").addEventListener("click", function(){ doTransfer("instapay", instaSvc, pickSel.insta, "instaAmount", "instaCost"); });
 
 /* ---------- Sell: balance top-up ---------- */
 $("balBtn").addEventListener("click", function(){
@@ -656,9 +733,16 @@ function renderWallets(){
   });
   var sortBtns = $("walletSort").querySelectorAll("button");
   for(var si=0; si<sortBtns.length; si++) sortBtns[si].classList.toggle("active", sortBtns[si].getAttribute("data-sort")===walletSort);
-  $("walletList").innerHTML = ws.length ? sortedWs.map(function(w){return walletRow(w,"wallet");}).join("") : '<div class="empty">لا توجد محافظ</div>';
-  $("instaList").innerHTML = is.length ? is.map(function(w){return walletRow(w,"instapay");}).join("") : '<div class="empty">لا توجد حسابات انستاباي</div>';
+  var shownWs = sortedWs.filter(function(w){ return walletMatches(w, walletQuery); });
+  var shownIs = is.filter(function(w){ return walletMatches(w, walletQuery); });
+  $("walletList").innerHTML = !ws.length ? '<div class="empty">لا توجد محافظ</div>'
+    : shownWs.length ? shownWs.map(function(w){return walletRow(w,"wallet");}).join("")
+    : '<div class="empty">لا توجد محافظ مطابقة للبحث</div>';
+  $("instaList").innerHTML = !is.length ? '<div class="empty">لا توجد حسابات انستاباي</div>'
+    : shownIs.length ? shownIs.map(function(w){return walletRow(w,"instapay");}).join("")
+    : '<div class="empty">لا توجد حسابات انستاباي مطابقة للبحث</div>';
 }
+$("walletSearch").addEventListener("input", function(){ walletQuery = this.value; renderWallets(); });
 function walletsClick(e){
   var eb = e.target.closest("[data-bal]");
   if(eb){ var box = $("baledit-"+eb.getAttribute("data-bal")); if(box) box.classList.toggle("hidden"); return; }
@@ -758,6 +842,8 @@ $("salesList").addEventListener("click", function(e){
 /* ---------- Render all ---------- */
 function renderAll(){ renderAcc(); renderCash(); renderInsta(); renderInventory(); renderWallets(); renderSales(); }
 
+wirePicker("cash");
+wirePicker("insta");
 $("salesDate").value = todayKey();
 renderAll();
 })();
