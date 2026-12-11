@@ -425,6 +425,10 @@
       <input id="custAmount" type="number" inputmode="decimal" min="0" step="any" placeholder="0">
       <button class="btn" id="custAddBtn">إضافة الزبون</button>
     </div>
+    <div class="search-wrap">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.5" y2="16.5"/></svg>
+      <input id="deferredSearch" type="search" autocomplete="off" placeholder="ابحث عن اسم في الأواجل…">
+    </div>
     <h2>الزباين اللي عليهم فلوس</h2>
     <div class="card" id="deferredList"></div>
     <h2>ناس ليهم فلوس عند المحل</h2>
@@ -667,6 +671,7 @@ var editingItemId = null;
 var cashSvc = "withdraw", instaSvc = "withdraw", fawrySvc = "withdraw", opaySvc = "withdraw", newKindVal = "wallet";
 var walletSort = "desc";
 var walletQuery = "";
+var deferredQuery = "";
 
 function $(id){ return document.getElementById(id); }
 function toast(msg, err){
@@ -1314,15 +1319,23 @@ function owedByShop(){
 }
 /* Net أواجل used in تقفيل الحسابات: اللي على الناس − اللي عليه للناس */
 function deferredTotal(){ return owedToPeople() - owedByShop(); }
+function deferredMatches(c, q){
+  q = normDigits(q).trim().toLowerCase();
+  if(!q) return true;
+  return normDigits(c.name).toLowerCase().indexOf(q) !== -1;
+}
 function renderDeferred(){
   var byRem = function(a,b){ return deferredRemaining(b) - deferredRemaining(a); };
-  var list = deferredList().filter(function(c){ return !isCreditor(c); }).slice().sort(byRem);
-  var creds = deferredList().filter(isCreditor).slice().sort(byRem);
+  var allDebtors = deferredList().filter(function(c){ return !isCreditor(c); }).slice().sort(byRem);
+  var allCreds = deferredList().filter(isCreditor).slice().sort(byRem);
+  var list = allDebtors.filter(function(c){ return deferredMatches(c, deferredQuery); });
+  var creds = allCreds.filter(function(c){ return deferredMatches(c, deferredQuery); });
   var onPeople = owedToPeople(), byShop = owedByShop(), net = onPeople - byShop;
   $("deferredTotals").innerHTML =
-    '<div class="card"><h3>صافي الأواجل ('+list.length+' زبون عليهم + '+creds.length+' ليهم عند المحل)</h3>' +
+    '<div class="card"><h3>صافي الأواجل ('+allDebtors.length+' زبون عليهم + '+allCreds.length+' ليهم عند المحل)</h3>' +
     '<div class="stat"><div class="v">'+fmt(net)+' ج.م</div><div class="k">اللي على الناس '+fmt(onPeople)+' ج.م − اللي عليه للناس '+fmt(byShop)+' ج.م — وهو نفس رقم الأواجل في تقفيل الحسابات</div></div></div>';
-  if(!list.length){ $("deferredList").innerHTML = '<div class="empty">لا توجد أواجل مسجلة.<br>ضيف زبون عليه فلوس من فوق.</div>'; }
+  if(!allDebtors.length){ $("deferredList").innerHTML = '<div class="empty">لا توجد أواجل مسجلة.<br>ضيف زبون عليه فلوس من فوق.</div>'; }
+  else if(!list.length){ $("deferredList").innerHTML = '<div class="empty">لا توجد أسماء مطابقة للبحث</div>'; }
   else $("deferredList").innerHTML = list.map(function(c){
     var rem = deferredRemaining(c);
     var h = '<div class="sale-row"><div class="top"><div style="font-weight:700">'+esc(c.name) +
@@ -1337,7 +1350,8 @@ function renderDeferred(){
     h += '</div>';
     return h;
   }).join("");
-  if(!creds.length){ $("creditList").innerHTML = '<div class="empty">لا يوجد حد ليه فلوس عند المحل دلوقتي.</div>'; return; }
+  if(!allCreds.length){ $("creditList").innerHTML = '<div class="empty">لا يوجد حد ليه فلوس عند المحل دلوقتي.</div>'; return; }
+  if(!creds.length){ $("creditList").innerHTML = '<div class="empty">لا توجد أسماء مطابقة للبحث</div>'; return; }
   $("creditList").innerHTML = creds.map(function(c){
     var rem = deferredRemaining(c);
     var h = '<div class="sale-row"><div class="top"><div style="font-weight:700">'+esc(c.name) +
@@ -1354,6 +1368,7 @@ function renderDeferred(){
     return h;
   }).join("");
 }
+$("deferredSearch").addEventListener("input", function(){ deferredQuery = this.value; renderDeferred(); });
 $("custAddBtn").addEventListener("click", function(){
   var name = $("custName").value.trim();
   var amount = parseFloat($("custAmount").value);
