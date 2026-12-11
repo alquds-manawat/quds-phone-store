@@ -541,10 +541,10 @@ function seed(){
   SEED_INSTA.forEach(function(n){ wallets.push({id:uid()+n+"i", number:n, provider:"InstaPay", kind:"instapay", balance:SEED_INSTA_BALANCES[n]||0}); });
   return { wallets:wallets,
     inventory: SEED_INVENTORY.map(function(it, i){ return { id:"seedi"+(i+1), name:it[0], price:0, cost:it[2], qty:it[1] }; }),
-    sales:[], closings:[], services:{ fawry:{balance:2395,set:true}, opay:{balance:644,set:true} }, accounts:{ capital:519457, cash:30000 }, fbLastSync:0,
+    sales:[], closings:[], services:{ fawry:{balance:2395,set:true}, opay:{balance:644,set:true} }, accounts:{ capital:519457, cash:30000, myFawry:970 }, fbLastSync:0,
     customers: SEED_CUSTOMERS.map(function(c, i){ return { id:"seedc"+(i+1), name:c[0], total:c[1], paid:c[2] }; })
       .concat(SEED_CREDITORS.map(function(c, i){ return { id:"seedcr"+(i+1), name:c[0], total:c[1], paid:0, creditor:true }; })),
-    seeds:{ deferredV1:true, deferredV2:true, inventoryV1:true, yawmiaV1:true, instaYawmiaV1:true, creditorsV1:true } };
+    seeds:{ deferredV1:true, deferredV2:true, inventoryV1:true, yawmiaV1:true, instaYawmiaV1:true, creditorsV1:true, myFawryV1:true } };
 }
 function load(){
   try{
@@ -552,10 +552,11 @@ function load(){
     if(raw){ var s = JSON.parse(raw); if(s && s.wallets && s.inventory && s.sales){
       if(!Array.isArray(s.closings)) s.closings = [];
       if(!s.services) s.services = {};
-      if(!s.accounts || typeof s.accounts!=="object") s.accounts = { capital:0, cash:0 };
+      if(!s.accounts || typeof s.accounts!=="object") s.accounts = { capital:0, cash:0, myFawry:0 };
       if(typeof s.fbLastSync!=="number") s.fbLastSync = 0;
       if(typeof s.accounts.capital!=="number") s.accounts.capital = 0;
       if(typeof s.accounts.cash!=="number") s.accounts.cash = 0;
+      if(typeof s.accounts.myFawry!=="number") s.accounts.myFawry = 0;
       if(!Array.isArray(s.customers)) s.customers = [];
       s.customers.forEach(function(c){
         if(typeof c.total!=="number") c.total = Number(c.total)||0;
@@ -644,6 +645,15 @@ function load(){
           }
         });
         s.seeds.instaYawmiaV1 = true;
+        try{ localStorage.setItem(LS_KEY, JSON.stringify(s)); }catch(e){}
+      }
+      // Migration (once): seed the ماي فوري balance from the yawmia day closing
+      // (970), only where it is still zero or unset, so a value Ahmed set
+      // himself is never overwritten. This is the MyFawry app balance — a
+      // separate component from the Fawry machine balance (services.fawry).
+      if(!s.seeds.myFawryV1){
+        if(!(Number(s.accounts.myFawry)>0)) s.accounts.myFawry = 970;
+        s.seeds.myFawryV1 = true;
         try{ localStorage.setItem(LS_KEY, JSON.stringify(s)); }catch(e){}
       }
       s.wallets.forEach(function(w){
@@ -1432,9 +1442,10 @@ $("creditList").addEventListener("click", deferredClick);
 
 /* ---------- Accounts closing (تقفيل الحسابات) ---------- */
 function accountsState(){
-  if(!state.accounts || typeof state.accounts!=="object") state.accounts = { capital:0, cash:0 };
+  if(!state.accounts || typeof state.accounts!=="object") state.accounts = { capital:0, cash:0, myFawry:0 };
   if(typeof state.accounts.capital!=="number") state.accounts.capital = 0;
   if(typeof state.accounts.cash!=="number") state.accounts.cash = 0;
+  if(typeof state.accounts.myFawry!=="number") state.accounts.myFawry = 0;
   return state.accounts;
 }
 function renderAccounts(){
@@ -1452,7 +1463,8 @@ function renderAccounts(){
   state.sales.forEach(function(s){ if(typeof s.date==="string" && s.date >= "2026-12-01") profit += Number(s.profit)||0; });
   var defTot = deferredTotal();
   var cashBal = Number(acc.cash)||0;
-  var grandTotal = wTot + iTot + fwBal + opBal + defTot + cashBal;
+  var myFawryBal = Number(acc.myFawry)||0;
+  var grandTotal = wTot + iTot + fwBal + myFawryBal + opBal + defTot + cashBal;
   function accRow(label, val, editKey, detail){
     var h = '<div class="item-row"><div class="grow"><div class="name">'+label+'</div>' +
       (detail ? '<div class="meta">'+detail+'</div>' : '') + '</div>' +
@@ -1482,10 +1494,11 @@ function renderAccounts(){
     accRow("الفلوس اللي على المحافظ", wTot, null) +
     accRow("رصيد انستاباي", iTot, null) +
     accRow("الرصيد اللي على فوري", fwBal, null) +
+    accRow("ماي فوري", myFawryBal, "myFawry") +
     accRow("الرصيد اللي على أوباي", opBal, null) +
     accRow("الأواجل (الصافي)", defTot, null, fmt(owedToPeople()) + " ج.م على الناس − " + fmt(owedByShop()) + " ج.م عليه للناس") +
     accRow("النقدية (الفلوس اللي في الدرج)", cashBal, "cash") +
-    '<div class="stat" style="margin-top:10px"><div class="v">'+fmt(grandTotal)+' ج.م</div><div class="k">إجمالي الفلوس الموجودة — محافظ + انستاباي + فوري + أوباي + الأواجل + النقدية</div></div>' +
+    '<div class="stat" style="margin-top:10px"><div class="v">'+fmt(grandTotal)+' ج.م</div><div class="k">إجمالي الفلوس الموجودة — محافظ + انستاباي + فوري + ماي فوري + أوباي + الأواجل + النقدية</div></div>' +
     accRow("المتوقع (رأس المال + الأرباح)", expected, null) +
     accRow("الموجود فعلاً", grandTotal, null) +
     diffHtml;
@@ -1499,7 +1512,7 @@ $("accountsClose").addEventListener("click", function(e){
     var v = parseFloat($("accinput-"+key).value);
     if(isNaN(v) || v<0){ toast("دخّل مبلغ صح", true); return; }
     accountsState()[key] = v; save(state);
-    toast(key==="cash" ? "تم حفظ النقدية" : "تم حفظ رأس المال");
+    toast(key==="cash" ? "تم حفظ النقدية" : (key==="myFawry" ? "تم حفظ رصيد ماي فوري" : "تم حفظ رأس المال"));
     renderAll();
   }
 });
