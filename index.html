@@ -212,7 +212,11 @@
     <div id="tab-acc" class="subscreen active">
       <div class="card">
         <label>الصنف</label>
-        <select id="accItem"></select>
+        <div class="wpick">
+          <svg class="sic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.5" y2="16.5"/></svg>
+          <input id="accPickInput" type="search" autocomplete="off" placeholder="ابحث عن صنف بالاسم…">
+          <div class="wpick-list hidden" id="accPickList"></div>
+        </div>
         <div class="row">
           <div><label>السعر (ج.م)</label><input id="accPrice" type="number" inputmode="decimal" min="0" step="any" placeholder="0"></div>
           <div><label>الكمية</label><input id="accQty" type="number" inputmode="numeric" min="1" step="1" value="1"></div>
@@ -357,7 +361,10 @@
 
   <!-- ===== INVENTORY ===== -->
   <section id="scr-inventory" class="screen">
-    <input class="search" id="invSearch" type="search" placeholder="ابحث عن صنف…">
+    <div class="search-wrap">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.5" y2="16.5"/></svg>
+      <input id="invSearch" type="search" autocomplete="off" placeholder="ابحث عن صنف بالاسم…">
+    </div>
     <div class="card" id="invList"></div>
   </section>
 
@@ -651,28 +658,67 @@ segWire("opayService", function(b){ opaySvc = b.getAttribute("data-svc"); });
 segWire("newKind", function(b){ newKindVal = b.getAttribute("data-kind"); if(newKindVal==="instapay") $("newProvider").value = "InstaPay"; });
 segWire("walletSort", function(b){ walletSort = b.getAttribute("data-sort"); renderWallets(); });
 
-/* ---------- Sell: accessories ---------- */
-function renderAcc(){
-  var sel = $("accItem");
-  var cur = sel.value;
-  if(!state.inventory.length){
-    sel.innerHTML = '<option value="">المخزن فاضي — ضيف أصناف من «اضف الى المخزن»</option>';
-    $("accStock").textContent = ""; $("accPrice").value = ""; return;
-  }
-  sel.innerHTML = state.inventory.map(function(it){
-    return '<option value="'+it.id+'">'+esc(it.name)+' — متاح: '+it.qty+'</option>';
+/* ---------- Sell: accessories (searchable item picker) ---------- */
+var accSel = null;
+function itemMatches(it, q){
+  q = normDigits(q).trim().toLowerCase();
+  if(!q) return true;
+  return normDigits(it.name).toLowerCase().indexOf(q) !== -1;
+}
+function accSelected(){
+  return state.inventory.filter(function(i){ return i.id===accSel; })[0] || null;
+}
+function accDisplay(it){ return it ? (it.name + " — متاح: " + it.qty) : ""; }
+function renderAccList(){
+  var input = $("accPickInput"), list = $("accPickList");
+  var q = input.value;
+  var sel = accSelected();
+  if(sel && q === accDisplay(sel)) q = "";
+  var items = state.inventory.filter(function(it){ return itemMatches(it, q); });
+  if(!items.length){ list.innerHTML = '<div class="wpick-empty">لا توجد أصناف مطابقة للبحث</div>'; return; }
+  list.innerHTML = items.map(function(it){
+    return '<div class="wpick-item'+(accSel===it.id ? ' sel' : '')+'" data-accpick="'+it.id+'">' +
+      '<span>'+esc(it.name)+'</span>' +
+      '<span style="font-weight:700;color:'+(it.qty>0 ? 'var(--gold-text)' : 'var(--red)')+'">متاح: '+it.qty+'</span></div>';
   }).join("");
-  if(cur && state.inventory.some(function(i){return i.id===cur;})) sel.value = cur;
+}
+function openAccPicker(){ renderAccList(); $("accPickList").classList.remove("hidden"); }
+function closeAccPicker(){
+  $("accPickList").classList.add("hidden");
+  $("accPickInput").value = accDisplay(accSelected());
+}
+function renderAcc(){
+  var input = $("accPickInput");
+  if(!state.inventory.length){
+    accSel = null;
+    if(document.activeElement !== input) input.value = "";
+    input.placeholder = "المخزن فاضي — ضيف أصناف من «اضف الى المخزن»";
+    $("accStock").textContent = ""; $("accPrice").value = "";
+    return;
+  }
+  input.placeholder = "ابحث عن صنف بالاسم…";
+  if(!accSelected()) accSel = state.inventory[0].id;
+  if(document.activeElement !== input) input.value = accDisplay(accSelected());
+  if(!$("accPickList").classList.contains("hidden")) renderAccList();
   syncAccPrice();
 }
 function syncAccPrice(){
-  var it = state.inventory.filter(function(i){return i.id===$("accItem").value;})[0];
+  var it = accSelected();
   if(it){ $("accPrice").value = it.price; $("accStock").textContent = "المتاح في المخزن: " + it.qty + " — تكلفة القطعة: " + fmt(it.cost) + " ج.م"; }
   else { $("accStock").textContent = ""; }
 }
-$("accItem").addEventListener("change", syncAccPrice);
+$("accPickInput").addEventListener("focus", function(){ this.select(); openAccPicker(); });
+$("accPickInput").addEventListener("input", openAccPicker);
+$("accPickInput").addEventListener("blur", function(){ setTimeout(closeAccPicker, 160); });
+$("accPickList").addEventListener("mousedown", function(e){
+  var row = e.target.closest("[data-accpick]"); if(!row) return;
+  e.preventDefault();
+  accSel = row.getAttribute("data-accpick");
+  closeAccPicker();
+  syncAccPrice();
+});
 $("accSellBtn").addEventListener("click", function(){
-  var it = state.inventory.filter(function(i){return i.id===$("accItem").value;})[0];
+  var it = accSelected();
   if(!it){ toast("المخزن فاضي، ضيف صنف الأول", true); return; }
   var price = parseFloat($("accPrice").value), qty = parseInt($("accQty").value,10);
   if(!(price>=0) || !(qty>0)){ toast("دخّل سعر وكمية صح", true); return; }
@@ -893,8 +939,8 @@ function editItem(id){
   showScreen("add");
 }
 function renderInventory(){
-  var q = ($("invSearch").value || "").trim();
-  var list = state.inventory.filter(function(it){ return !q || it.name.indexOf(q) !== -1; });
+  var q = $("invSearch").value || "";
+  var list = state.inventory.filter(function(it){ return itemMatches(it, q); });
   if(!state.inventory.length){ $("invList").innerHTML = '<div class="empty">المخزن فاضي.<br>ضيف أصنافك من شاشة «اضف الى المخزن».</div>'; return; }
   if(!list.length){ $("invList").innerHTML = '<div class="empty">لا توجد نتائج للبحث</div>'; return; }
   $("invList").innerHTML = list.map(function(it){
