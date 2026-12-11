@@ -1445,8 +1445,11 @@ function renderAccounts(){
     else if(w.kind==="instapay") iTot += Number(w.balance)||0;
   });
   var fwBal = svcState("fawry").balance, opBal = svcState("opay").balance;
+  // Profits count only from 1 December 2026 onward — the same start date as the
+  // current fixed capital (519,457), matching the yawmia app. Profit from sales
+  // imported from before that date is already inside the capital figure.
   var profit = 0;
-  state.sales.forEach(function(s){ profit += Number(s.profit)||0; });
+  state.sales.forEach(function(s){ if(typeof s.date==="string" && s.date >= "2026-12-01") profit += Number(s.profit)||0; });
   var defTot = deferredTotal();
   var cashBal = Number(acc.cash)||0;
   var grandTotal = wTot + iTot + fwBal + opBal + defTot + cashBal;
@@ -1475,7 +1478,7 @@ function renderAccounts(){
   }
   $("accountsClose").innerHTML =
     accRow("رأس المال اللي شغال بيه", acc.capital, "capital") +
-    accRow("الأرباح (من كل المبيعات المسجلة)", profit, null) +
+    accRow("الأرباح (من 1 ديسمبر)", profit, null) +
     accRow("الفلوس اللي على المحافظ", wTot, null) +
     accRow("رصيد انستاباي", iTot, null) +
     accRow("الرصيد اللي على فوري", fwBal, null) +
@@ -1622,13 +1625,20 @@ function fbApplySales(balDocs, svcDocs){
   svcDocs.forEach(function(d){
     var f = d.fields||{};
     var docId = fbDocId(d, f); if(!docId) return;
-    var id = "fb:s:" + docId; if(have[id]) return;
+    var id = "fb:s:" + docId;
     var at = String(fbVal(f.serviceDate)||"");
     var date = at.slice(0,10);
     if(!/^\d{4}-\d{2}-\d{2}$/.test(date)) return;
     var num = fbDigits(fbVal(f.phoneNumber));
     var money = Number(fbVal(f.money))||0, ocost = Number(fbVal(f.cost))||0;
     var fee = Math.round((money - ocost)*100)/100;
+    // The transferred amount is f.cost (المبلغ المحوّل); f.money is what the
+    // customer paid (المدفوع). Profit / fees stay money − cost.
+    if(have[id]){
+      // Already imported by an older build: correct its amount in place.
+      state.sales.forEach(function(x){ if(x.id===id) x.amount = ocost; });
+      return;
+    }
     var st = String(fbVal(f.serviceType)||"");
     var svc = st.indexOf("سحب")===0 ? "withdraw"
       : (st.indexOf("إيداع")===0 || st.indexOf("ايداع")===0) ? "deposit"
@@ -1637,7 +1647,7 @@ function fbApplySales(balDocs, svcDocs){
     state.wallets.forEach(function(x){ if(x.kind==="wallet" && x.number===num) w = x; });
     state.sales.push({ id:id, fb:true, date:date, ts: Date.parse(at)||Date.now(), type:"cash",
       walletId: w ? w.id : null, number: num, provider: w ? w.provider : "",
-      service: svc, amount: money, cost: fee, profit: fee });
+      service: svc, amount: ocost, cost: fee, profit: fee });
     have[id] = 1;
   });
 }
