@@ -1730,7 +1730,10 @@ function deferredMatches(c, q){
 function renderDeferred(){
   var byRem = function(a,b){ return deferredRemaining(b) - deferredRemaining(a); };
   var allDebtors = deferredList().filter(function(c){ return !isCreditor(c); }).slice().sort(byRem);
-  var allCreds = deferredList().filter(isCreditor).slice().sort(byRem);
+  /* الأسماء اللي الدفتر بيقول إن المحل عليه — بنشيلها من قايمة التطبيق المحلية عشان ما تتكررش برقم قديم */
+  var shopNames = {};
+  (state.daftarShop||[]).forEach(function(s){ shopNames[normDigits(s.name).trim()] = 1; });
+  var allCreds = deferredList().filter(function(c){ return isCreditor(c) && !shopNames[normDigits(c.name).trim()]; }).slice().sort(byRem);
   var list = allDebtors.filter(function(c){ return deferredMatches(c, deferredQuery); });
   var creds = allCreds.filter(function(c){ return deferredMatches(c, deferredQuery); });
   var onPeople = owedToPeople(), byShop = owedByShop(), net = onPeople - byShop;
@@ -1791,9 +1794,10 @@ function renderDeferred(){
     h += '</div>';
     return h;
   }).join("");
-  if(!allCreds.length){ $("creditList").innerHTML = '<div class="empty">لا يوجد حد ليه فلوس عند المحل دلوقتي.</div>'; return; }
-  if(!creds.length){ $("creditList").innerHTML = '<div class="empty">لا توجد أسماء مطابقة للبحث</div>'; return; }
-  $("creditList").innerHTML = creds.map(function(c){
+  var shopNote = (state.daftarShop && state.daftarShop.length) ? '<div class="empty" style="margin-bottom:8px">اللي فوق ده جاي من الدفتر مباشرة. القايمة دي للأسماء اللي مضافة بإيدك ومش في الدفتر.</div>' : '';
+  if(!allCreds.length){ $("creditList").innerHTML = shopNote + '<div class="empty">لا يوجد حد ليه فلوس عند المحل دلوقتي.</div>'; return; }
+  if(!creds.length){ $("creditList").innerHTML = shopNote + '<div class="empty">لا توجد أسماء مطابقة للبحث</div>'; return; }
+  $("creditList").innerHTML = shopNote + creds.map(function(c){
     var rem = deferredRemaining(c);
     var h = '<div class="sale-row"><div class="top"><div class="who"><span class="nm">'+esc(c.name)+'</span>' +
       '<span class="rem-big'+(rem<=0?' zero':'')+'"><span class="rem-lbl">المتبقي ليه</span> '+fmt(rem)+' ج.م</span>' +
