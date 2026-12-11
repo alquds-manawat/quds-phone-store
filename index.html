@@ -7,16 +7,38 @@
 <meta name="theme-color" content="#0b1220">
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-<meta name="color-scheme" content="dark" />
+<meta name="color-scheme" content="light dark" />
+<script>(function(){try{var t=localStorage.getItem("quds_phone_store_theme_v1");document.documentElement.setAttribute("data-theme",(t==="light"||t==="dark")?t:"dark");}catch(e){document.documentElement.setAttribute("data-theme","dark");}})();</script>
 
 <title>محل القدس — إدارة المحل</title>
 <style>
-  :root{
+  :root, :root[data-theme="dark"]{
     --bg:#0b1220; --bg2:#0f1a2e; --card:#152238; --card2:#1a2c47; --line:#24365a;
-    --text:#eef2f7; --muted:#9db0c9; --gold:#e3b341; --gold2:#c9962e; --gold-soft:#2a2413;
+    --text:#eef2f7; --muted:#9db0c9; --gold:#e3b341; --gold2:#c9962e; --gold-soft:#2a2413; --gold-text:#e3b341;
     --green:#22c55e; --red:#f87171; --blue:#38bdf8;
+    --nav-bg:#0d1626;
+    --banner-bg:linear-gradient(135deg,#3a2f0e,#241d07); --banner-label:#f3d27a;
+    --note-border:#57451a; --note-text:#f3d27a;
+    --low-bg:#2b0f16; --low-line:#5b2330; --low-text:#fca5a5;
+    --pick-shadow:0 12px 26px rgba(0,0,0,.45);
     --bottom-padding:0px;
   }
+  :root[data-theme="light"]{
+    --bg:#f5f6f8; --bg2:#ffffff; --card:#ffffff; --card2:#eef2f7; --line:#d7dee8;
+    --text:#17233a; --muted:#5d6f87; --gold:#d9a41f; --gold2:#bd8a12; --gold-soft:#fdf0c8; --gold-text:#8a6708;
+    --green:#16a34a; --red:#dc2626; --blue:#0284c7;
+    --nav-bg:#ffffff;
+    --banner-bg:linear-gradient(135deg,#fff6d6,#fbe9a8); --banner-label:#7a5b00;
+    --note-border:#e3c86a; --note-text:#6b5200;
+    --low-bg:#fdeeee; --low-line:#f0bcbc; --low-text:#b91c1c;
+    --pick-shadow:0 12px 26px rgba(20,30,50,.18);
+  }
+  :root[data-theme="light"] .badge.voda{background:#ffe0e7;color:#be123c}
+  :root[data-theme="light"] .badge.etis{background:#d9f7e4;color:#15803d}
+  :root[data-theme="light"] .badge.we{background:#e9e2ff;color:#6d28d9}
+  :root[data-theme="light"] .badge.other{background:#e8edf3;color:#5d6f87}
+  :root[data-theme="light"] .badge.in{background:#d9f7e4;color:#15803d}
+  :root[data-theme="light"] .badge.out{background:#ffe0e7;color:#be123c}
   *{box-sizing:border-box}
   html,body{margin:0;padding:0}
   body{
@@ -27,7 +49,7 @@
   }
   button,[role="button"],select,input,textarea{min-height:44px;font-family:inherit;font-size:16px}
   .wrap{max-width:760px;margin:0 auto;padding:14px 14px 8px}
-  h1{font-size:22px;margin:2px 0 2px;color:var(--gold);text-align:center}
+  h1{font-size:22px;margin:2px 0 2px;color:var(--gold-text);text-align:center}
   .sub{text-align:center;color:var(--muted);font-size:13px;margin:0 0 14px}
   h2{font-size:18px;margin:18px 0 10px;color:var(--text)}
   h3{font-size:15px;margin:0 0 8px}
@@ -46,7 +68,7 @@
     padding:11px 18px;font-weight:700;cursor:pointer;width:100%;margin-top:14px;font-size:17px;
   }
   .btn:active{background:var(--gold2)}
-  .btn.secondary{background:transparent;color:var(--gold);border:1.5px solid var(--gold)}
+  .btn.secondary{background:transparent;color:var(--gold-text);border:1.5px solid var(--gold)}
   .btn.danger{background:transparent;color:var(--red);border:1.5px solid #7f2d2d}
   .btn.small{width:auto;margin-top:0;padding:7px 14px;font-size:14px;min-height:38px}
   .seg{display:flex;background:var(--bg2);border:1px solid var(--line);border-radius:12px;padding:4px;gap:4px}
@@ -62,19 +84,22 @@
     border-radius:11px;padding:10px 12px;cursor:pointer;font-weight:700;min-height:44px;
   }
   .tabs button.active{background:var(--gold);color:#1a1405;border-color:var(--gold)}
+  .theme-row{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}
+  .theme-row .tlbl{font-size:14px;font-weight:700;color:var(--muted)}
+  .theme-row .seg{flex:0 0 196px}
   .balance-banner{
-    background:linear-gradient(135deg,#3a2f0e,#241d07);border:1.5px solid var(--gold);
+    background:var(--banner-bg);border:1.5px solid var(--gold);
     border-radius:14px;padding:14px;text-align:center;margin-bottom:12px;
   }
-  .balance-banner .lbl{color:#f3d27a;font-size:13px}
-  .balance-banner .num{font-size:30px;font-weight:800;color:var(--gold);direction:ltr;unicode-bidi:embed}
+  .balance-banner .lbl{color:var(--banner-label);font-size:13px}
+  .balance-banner .num{font-size:30px;font-weight:800;color:var(--gold-text);direction:ltr;unicode-bidi:embed}
   .balance-banner .who{color:var(--text);font-size:14px;margin-top:2px}
   .money{direction:ltr;unicode-bidi:embed;font-weight:700}
   .row{display:flex;gap:10px}
   .row>*{flex:1}
   .grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
   .stat{background:var(--bg2);border:1px solid var(--line);border-radius:11px;padding:10px;text-align:center}
-  .stat .v{font-size:19px;font-weight:800;color:var(--gold)}
+  .stat .v{font-size:19px;font-weight:800;color:var(--gold-text)}
   .stat .k{font-size:12px;color:var(--muted);margin-top:2px}
   .item-row{display:flex;align-items:center;gap:10px;padding:11px 0;border-bottom:1px solid var(--line)}
   .item-row:last-child{border-bottom:none}
@@ -98,7 +123,7 @@
   .toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
   .toast.err{background:#450a0a;border-color:#ef4444;color:#fecaca}
   nav.bottom{
-    position:fixed;bottom:0;left:0;right:0;z-index:50;background:#0d1626;border-top:1px solid var(--line);
+    position:fixed;bottom:0;left:0;right:0;z-index:50;background:var(--nav-bg);border-top:1px solid var(--line);
     padding-bottom:max(env(safe-area-inset-bottom,0px), var(--bottom-padding,0px));
   }
   nav.bottom .inner{max-width:760px;margin:0 auto;display:flex}
@@ -107,19 +132,19 @@
     padding:9px 2px 7px;font-size:12px;font-weight:700;min-height:58px;line-height:1.5;
   }
   nav.bottom button .ic{display:block;font-size:20px;line-height:1.2}
-  nav.bottom button.active{color:var(--gold)}
+  nav.bottom button.active{color:var(--gold-text)}
   .screen{display:none}
   .screen.active{display:block}
   .subscreen{display:none}
   .subscreen.active{display:block}
-  .note{background:var(--gold-soft);border:1px solid #57451a;color:#f3d27a;border-radius:11px;padding:10px 12px;font-size:13.5px;line-height:1.8;margin-bottom:12px}
+  .note{background:var(--gold-soft);border:1px solid var(--note-border);color:var(--note-text);border-radius:11px;padding:10px 12px;font-size:13.5px;line-height:1.8;margin-bottom:12px}
   .sale-row{padding:11px 0;border-bottom:1px solid var(--line)}
   .sale-row:last-child{border-bottom:none}
   .sale-row .top{display:flex;justify-content:space-between;gap:8px;align-items:flex-start}
   .sale-row .amt{font-size:13px;color:var(--muted);margin-top:4px;line-height:1.8}
   .sale-row .amt b{color:var(--text)}
   .del{background:transparent;border:1px solid #7f2d2d;color:var(--red);border-radius:9px;padding:5px 11px;cursor:pointer;font-size:13px;min-height:36px}
-  .editb{background:transparent;border:1px solid var(--line);color:var(--gold);border-radius:9px;padding:5px 11px;cursor:pointer;font-size:13px;min-height:36px}
+  .editb{background:transparent;border:1px solid var(--line);color:var(--gold-text);border-radius:9px;padding:5px 11px;cursor:pointer;font-size:13px;min-height:36px}
   .limit-box{padding:0 0 12px;border-bottom:1px solid var(--line)}
   .limit-head{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px;color:var(--muted)}
   .limit-head b{color:var(--text)}
@@ -127,16 +152,17 @@
   .limit-fill{height:100%;background:var(--gold);border-radius:999px;transition:width .3s}
   .limit-fill.hot{background:var(--red)}
   .limit-pct{font-size:12.5px;color:var(--muted);margin-top:5px}
-  .wallet-block.low{background:#2b0f16;border:1.5px solid #ef4444;border-radius:12px;padding:4px 10px;margin:10px 0}
-  .wallet-block.low .item-row{border-bottom-color:#5b2330}
-  .wallet-block.low .limit-box{border-bottom-color:#5b2330}
+  .wallet-block.low{background:var(--low-bg);border:1.5px solid #ef4444;border-radius:12px;padding:4px 10px;margin:10px 0}
+  .wallet-block.low .item-row{border-bottom-color:var(--low-line)}
+  .wallet-block.low .limit-box{border-bottom-color:var(--low-line)}
   .badge.lowb{background:#7f1d1d;color:#fecaca}
-  .low-warn{color:#fca5a5;font-weight:800;font-size:14px;margin-top:5px}
-  .alert-banner{background:#2b0f16;border:1.5px solid #ef4444;border-radius:14px;padding:13px 14px;margin-bottom:12px}
-  .alert-banner .ttl{color:#fca5a5;font-weight:800;font-size:16px;margin-bottom:7px}
-  .alert-banner .aline{display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-top:1px solid #5b2330;font-size:14px}
+  :root[data-theme="light"] .badge.lowb{background:#fee2e2;color:#b91c1c}
+  .low-warn{color:var(--low-text);font-weight:800;font-size:14px;margin-top:5px}
+  .alert-banner{background:var(--low-bg);border:1.5px solid #ef4444;border-radius:14px;padding:13px 14px;margin-bottom:12px}
+  .alert-banner .ttl{color:var(--low-text);font-weight:800;font-size:16px;margin-bottom:7px}
+  .alert-banner .aline{display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-top:1px solid var(--low-line);font-size:14px}
   .alert-banner .aline:first-of-type{border-top:none}
-  .alert-banner .aline .rem{color:#fca5a5;font-weight:800;text-align:left}
+  .alert-banner .aline .rem{color:var(--low-text);font-weight:800;text-align:left}
   .hidden{display:none !important}
   .search{margin-bottom:10px}
   .search-wrap{position:relative;margin-bottom:10px}
@@ -149,7 +175,7 @@
   .wpick-list{
     position:absolute;top:calc(100% + 6px);right:0;left:0;z-index:30;
     background:var(--card2);border:1px solid var(--line);border-radius:12px;
-    max-height:264px;overflow-y:auto;box-shadow:0 12px 26px rgba(0,0,0,.45);
+    max-height:264px;overflow-y:auto;box-shadow:var(--pick-shadow);
   }
   .wpick-item{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:11px 12px;cursor:pointer;border-bottom:1px solid var(--line);font-size:15px}
   .wpick-item:last-child{border-bottom:none}
@@ -163,6 +189,13 @@
 <div class="wrap">
   <h1>محل القدس</h1>
   <p class="sub">إدارة المحل — بيع • مخزن • محافظ</p>
+  <div class="theme-row">
+    <span class="tlbl">المظهر</span>
+    <div class="seg" id="themeSeg" role="group" aria-label="اختيار المظهر">
+      <button data-theme-val="dark" class="active">🌙 غامق</button>
+      <button data-theme-val="light">☀️ فاتح</button>
+    </div>
+  </div>
 
   <!-- ===== SELL ===== -->
   <section id="scr-sell" class="screen active">
@@ -383,6 +416,16 @@ function load(){
 }
 function save(s){ try{ localStorage.setItem(LS_KEY, JSON.stringify(s)); }catch(e){} }
 
+/* ---------- Theme (dark / light), saved ---------- */
+var THEME_KEY = "quds_phone_store_theme_v1";
+function applyTheme(t, saveIt){
+  t = (t === "light") ? "light" : "dark";
+  document.documentElement.setAttribute("data-theme", t);
+  var btns = document.querySelectorAll("#themeSeg button");
+  for(var i=0;i<btns.length;i++) btns[i].classList.toggle("active", btns[i].getAttribute("data-theme-val")===t);
+  if(saveIt){ try{ localStorage.setItem(THEME_KEY, t); }catch(e){} }
+}
+
 var state = load();
 var editingItemId = null;
 var cashSvc = "withdraw", instaSvc = "withdraw", newKindVal = "wallet";
@@ -513,7 +556,7 @@ function renderPickerList(key){
   list.innerHTML = items.map(function(w){
     return '<div class="wpick-item'+(pickSel[key]===w.id ? ' sel' : '')+'" data-pick="'+key+'" data-wid="'+w.id+'">' +
       '<span><span class="money">'+esc(w.number)+'</span> <span class="badge '+providerClass(w.provider)+'">'+esc(providerName(w.provider))+'</span></span>' +
-      '<span class="money" style="color:var(--gold)">'+fmt(w.balance)+' ج.م</span></div>';
+      '<span class="money" style="color:var(--gold-text)">'+fmt(w.balance)+' ج.م</span></div>';
   }).join("");
 }
 function openPicker(key){ renderPickerList(key); $(key+"PickList").classList.remove("hidden"); }
@@ -567,7 +610,7 @@ function renderDaily(containerId, kind){
     return '<div class="item-row"><div class="grow"><div class="name"><span class="money">'+esc(w.number)+'</span> ' +
       '<span class="badge '+providerClass(w.provider)+'">'+esc(providerName(w.provider))+'</span></div>' +
       '<div class="meta">دخل النهاردة (سحب): '+fmt(inn)+' ج.م • طلع النهاردة (إيداع): '+fmt(out)+' ج.م • عمليات النهاردة: '+cnt+'</div></div>' +
-      '<div style="text-align:left"><div class="meta">الرصيد الحالي</div><div class="money" style="color:var(--gold);font-size:17px">'+fmt(w.balance)+' ج.م</div></div></div>';
+      '<div style="text-align:left"><div class="meta">الرصيد الحالي</div><div class="money" style="color:var(--gold-text);font-size:17px">'+fmt(w.balance)+' ج.م</div></div></div>';
   }).join("") + '</div>';
 }
 function renderCash(){
@@ -650,7 +693,7 @@ function renderInventory(){
   $("invList").innerHTML = list.map(function(it){
     return '<div class="item-row"><div class="grow"><div class="name">'+esc(it.name)+'</div>' +
       '<div class="meta">سعر البيع: '+fmt(it.price)+' ج.م • التكلفة: '+fmt(it.cost)+' ج.م</div></div>' +
-      '<div style="text-align:left"><div class="meta">المتاح</div><div style="font-weight:800;font-size:17px;color:'+(it.qty>0?'var(--gold)':'var(--red)')+'">'+it.qty+'</div></div>' +
+      '<div style="text-align:left"><div class="meta">المتاح</div><div style="font-weight:800;font-size:17px;color:'+(it.qty>0?'var(--gold-text)':'var(--red)')+'">'+it.qty+'</div></div>' +
       '<button class="editb" data-edit="'+it.id+'">تعديل</button></div>';
   }).join("");
 }
@@ -697,7 +740,7 @@ function walletRow(w, showKind){
     (low ? ' <span class="badge lowb">قربت تخلص</span>' : '') + '</div>' +
     '<div class="meta">'+(isInsta ? "حساب انستاباي" : "محفظة كاش")+'</div>' +
     warn + '</div>' +
-    '<div style="text-align:left"><div class="meta">الرصيد</div><div class="money" style="color:var(--gold);font-size:17px">'+fmt(w.balance)+' ج.م</div></div>' +
+    '<div style="text-align:left"><div class="meta">الرصيد</div><div class="money" style="color:var(--gold-text);font-size:17px">'+fmt(w.balance)+' ج.م</div></div>' +
     '<button class="editb" data-bal="'+w.id+'">تعديل الرصيد</button></div>' +
     '<div class="hidden" id="baledit-'+w.id+'" style="padding:0 0 12px"><div class="row">' +
     '<input type="number" inputmode="decimal" step="any" id="balinput-'+w.id+'" value="'+w.balance+'">' +
@@ -842,6 +885,11 @@ $("salesList").addEventListener("click", function(e){
 /* ---------- Render all ---------- */
 function renderAll(){ renderAcc(); renderCash(); renderInsta(); renderInventory(); renderWallets(); renderSales(); }
 
+$("themeSeg").addEventListener("click", function(e){
+  var b = e.target.closest("button"); if(!b) return;
+  applyTheme(b.getAttribute("data-theme-val"), true);
+});
+applyTheme(document.documentElement.getAttribute("data-theme"), false);
 wirePicker("cash");
 wirePicker("insta");
 $("salesDate").value = todayKey();
