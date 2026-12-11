@@ -127,6 +127,16 @@
   .limit-fill{height:100%;background:var(--gold);border-radius:999px;transition:width .3s}
   .limit-fill.hot{background:var(--red)}
   .limit-pct{font-size:12.5px;color:var(--muted);margin-top:5px}
+  .wallet-block.low{background:#2b0f16;border:1.5px solid #ef4444;border-radius:12px;padding:4px 10px;margin:10px 0}
+  .wallet-block.low .item-row{border-bottom-color:#5b2330}
+  .wallet-block.low .limit-box{border-bottom-color:#5b2330}
+  .badge.lowb{background:#7f1d1d;color:#fecaca}
+  .low-warn{color:#fca5a5;font-weight:800;font-size:14px;margin-top:5px}
+  .alert-banner{background:#2b0f16;border:1.5px solid #ef4444;border-radius:14px;padding:13px 14px;margin-bottom:12px}
+  .alert-banner .ttl{color:#fca5a5;font-weight:800;font-size:16px;margin-bottom:7px}
+  .alert-banner .aline{display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-top:1px solid #5b2330;font-size:14px}
+  .alert-banner .aline:first-of-type{border-top:none}
+  .alert-banner .aline .rem{color:#fca5a5;font-weight:800;text-align:left}
   .hidden{display:none !important}
   .search{margin-bottom:10px}
   .totals{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-bottom:12px}
@@ -252,6 +262,7 @@
 
   <!-- ===== WALLETS ===== -->
   <section id="scr-wallets" class="screen">
+    <div id="lowAlert"></div>
     <div class="note">أرصدة انستاباي بادئة من صفر — حدّد الرصيد الافتتاحي لكل رقم من زرار «تعديل الرصيد» تحت.</div>
     <h2>محافظ الكاش</h2>
     <div class="card" id="walletList"></div>
@@ -308,7 +319,9 @@ var SEED_WALLETS = [
   ["Etisalat","01156114817",0],["WE","01557255719",805.93],["Etisalat","01155790602",19]
 ];
 var SEED_INSTA = ["01026410162","01155790602","01146833558"];
-var DEFAULT_LIMIT = 200000;
+var DEFAULT_MONTHLY_LIMIT = 200000;
+var DEFAULT_DAILY_LIMIT = 60000;
+var NEAR_LIMIT_LEFT = 15000;
 
 function uid(){ return Date.now().toString(36) + Math.random().toString(36).slice(2,8); }
 function todayKey(d){ d = d||new Date(); var m=("0"+(d.getMonth()+1)).slice(-2), day=("0"+d.getDate()).slice(-2); return d.getFullYear()+"-"+m+"-"+day; }
@@ -316,7 +329,7 @@ function fmt(n){ n = Number(n)||0; return (Math.round(n*100)/100).toLocaleString
 
 function seed(){
   var wallets = [];
-  SEED_WALLETS.forEach(function(w){ wallets.push({id:uid()+w[1], number:w[1], provider:w[0], kind:"wallet", balance:w[2], limit:DEFAULT_LIMIT}); });
+  SEED_WALLETS.forEach(function(w){ wallets.push({id:uid()+w[1], number:w[1], provider:w[0], kind:"wallet", balance:w[2], monthlyLimit:DEFAULT_MONTHLY_LIMIT, dailyLimit:DEFAULT_DAILY_LIMIT}); });
   SEED_INSTA.forEach(function(n){ wallets.push({id:uid()+n+"i", number:n, provider:"InstaPay", kind:"instapay", balance:0}); });
   return { wallets:wallets, inventory:[], sales:[] };
 }
@@ -324,7 +337,12 @@ function load(){
   try{
     var raw = localStorage.getItem(LS_KEY);
     if(raw){ var s = JSON.parse(raw); if(s && s.wallets && s.inventory && s.sales){
-      s.wallets.forEach(function(w){ if(w.kind==="wallet" && !(Number(w.limit)>0)) w.limit = DEFAULT_LIMIT; });
+      s.wallets.forEach(function(w){
+        if(w.kind==="wallet"){
+          if(!(Number(w.monthlyLimit)>0)) w.monthlyLimit = (Number(w.limit)>0) ? Number(w.limit) : DEFAULT_MONTHLY_LIMIT;
+          if(!(Number(w.dailyLimit)>0)) w.dailyLimit = DEFAULT_DAILY_LIMIT;
+        }
+      });
       return s;
     } }
   }catch(e){}
@@ -344,7 +362,27 @@ function toast(msg, err){
 function providerName(p){ return {"Vodafone":"فودافون","Etisalat":"اتصالات","WE":"WE","Orange":"أورانج","InstaPay":"انستاباي"}[p] || p; }
 function providerClass(p){ return {"Vodafone":"voda","Etisalat":"etis","WE":"we"}[p] || "other"; }
 function findWallet(id){ for(var i=0;i<state.wallets.length;i++) if(state.wallets[i].id===id) return state.wallets[i]; return null; }
-function walletLimit(w){ var l = Number(w && w.limit); return l>0 ? l : DEFAULT_LIMIT; }
+function walletMonthlyLimit(w){ var l = Number(w && w.monthlyLimit); return l>0 ? l : DEFAULT_MONTHLY_LIMIT; }
+function walletDailyLimit(w){ var l = Number(w && w.dailyLimit); return l>0 ? l : DEFAULT_DAILY_LIMIT; }
+function limitStatus(w){
+  var dLim = walletDailyLimit(w), mLim = walletMonthlyLimit(w);
+  var dRem = dLim - transferredToday(w.id), mRem = mLim - transferredMonth(w.id);
+  return { dRem:dRem, mRem:mRem,
+    nearDaily: dRem <= NEAR_LIMIT_LEFT, nearMonthly: mRem <= NEAR_LIMIT_LEFT,
+    near: (dRem <= NEAR_LIMIT_LEFT) || (mRem <= NEAR_LIMIT_LEFT) };
+}
+function monthKey(d){ d = d||new Date(); var m=("0"+(d.getMonth()+1)).slice(-2); return d.getFullYear()+"-"+m; }
+function transferredIn(wid, dayKey, monKey){
+  var tot = 0;
+  state.sales.forEach(function(s){
+    if(s.type!=="cash" || s.walletId!==wid) return;
+    if(dayKey && s.date===dayKey) tot += Number(s.amount)||0;
+    else if(monKey && typeof s.date==="string" && s.date.slice(0,7)===monKey) tot += Number(s.amount)||0;
+  });
+  return tot;
+}
+function transferredToday(wid){ return transferredIn(wid, todayKey(), null); }
+function transferredMonth(wid){ return transferredIn(wid, null, monthKey()); }
 function esc(s){ return String(s==null?"":s).replace(/[&<>"']/g, function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]; }); }
 
 /* ---------- Navigation ---------- */
@@ -538,37 +576,67 @@ $("invList").addEventListener("click", function(e){
 });
 
 /* ---------- Wallets screen ---------- */
+function limitBlock(w, kind){
+  var isDaily = kind==="daily";
+  var lim = isDaily ? walletDailyLimit(w) : walletMonthlyLimit(w);
+  var used = isDaily ? transferredToday(w.id) : transferredMonth(w.id);
+  var title = isDaily ? "الليمت اليومي" : "الليمت الشهري";
+  var usedLabel = isDaily ? "اتحوّل النهاردة" : "اتحوّل الشهر ده";
+  var pct = lim>0 ? (used/lim)*100 : 0;
+  var pctTxt = (Math.round(pct*10)/10).toLocaleString("en-US",{minimumFractionDigits:0,maximumFractionDigits:1});
+  var width = Math.max(0, Math.min(100, pct));
+  var rem = lim - used;
+  var remTxt = rem>=0 ? 'المتبقي: <b>'+fmt(rem)+' ج.م</b>' : 'تعدّى الليمت بـ: <b>'+fmt(-rem)+' ج.م</b>';
+  return '<div class="limit-box"><div class="limit-head"><span>'+title+': <b class="money">'+fmt(lim)+' ج.م</b></span>' +
+    '<span>'+remTxt+'</span>' +
+    '<button class="editb" data-lim="'+kind+'" data-wid="'+w.id+'">تعديل الليمت</button></div>' +
+    '<div class="limit-bar"><div class="limit-fill'+(pct>=90 ? ' hot' : '')+'" style="width:'+width+'%"></div></div>' +
+    '<div class="limit-pct">'+usedLabel+': <span class="money">'+fmt(used)+' ج.م</span> — <span class="money">'+pctTxt+'%</span> من الليمت</div></div>' +
+    '<div class="hidden" id="limedit-'+kind+'-'+w.id+'" style="padding:10px 0 12px;border-bottom:1px solid var(--line)"><div class="row">' +
+    '<input type="number" inputmode="decimal" step="any" min="0" id="liminput-'+kind+'-'+w.id+'" value="'+lim+'">' +
+    '<button class="btn small" data-limsave="'+kind+'" data-wid="'+w.id+'" style="flex:0 0 auto">حفظ</button></div></div>';
+}
 function walletRow(w, showKind){
   var isInsta = showKind==="instapay";
-  var html = '<div class="item-row"'+(isInsta ? '' : ' style="border-bottom:none;padding-bottom:6px"')+'><div class="grow"><div class="name"><span class="money">'+esc(w.number)+'</span> ' +
-    '<span class="badge '+providerClass(w.provider)+'">'+esc(providerName(w.provider))+'</span></div>' +
-    '<div class="meta">'+(isInsta ? "حساب انستاباي" : "محفظة كاش")+'</div></div>' +
+  var st = isInsta ? null : limitStatus(w);
+  var low = !!st && st.near;
+  var warn = "";
+  if(low){
+    var parts = [];
+    if(st.nearDaily) parts.push('فاضل '+fmt(st.dRem)+' ج.م على الليمت اليومي');
+    if(st.nearMonthly) parts.push('فاضل '+fmt(st.mRem)+' ج.م على الليمت الشهري');
+    warn = '<div class="low-warn">⚠ قربت تخلص — ' + parts.join(' • ') + '</div>';
+  }
+  var html = '<div class="wallet-block'+(low ? ' low' : '')+'">' +
+    '<div class="item-row"'+(isInsta ? '' : ' style="border-bottom:none;padding-bottom:6px"')+'><div class="grow"><div class="name"><span class="money">'+esc(w.number)+'</span> ' +
+    '<span class="badge '+providerClass(w.provider)+'">'+esc(providerName(w.provider))+'</span>' +
+    (low ? ' <span class="badge lowb">قربت تخلص</span>' : '') + '</div>' +
+    '<div class="meta">'+(isInsta ? "حساب انستاباي" : "محفظة كاش")+'</div>' +
+    warn + '</div>' +
     '<div style="text-align:left"><div class="meta">الرصيد</div><div class="money" style="color:var(--gold);font-size:17px">'+fmt(w.balance)+' ج.م</div></div>' +
     '<button class="editb" data-bal="'+w.id+'">تعديل الرصيد</button></div>' +
     '<div class="hidden" id="baledit-'+w.id+'" style="padding:0 0 12px"><div class="row">' +
     '<input type="number" inputmode="decimal" step="any" id="balinput-'+w.id+'" value="'+w.balance+'">' +
     '<button class="btn small" data-balsave="'+w.id+'" style="flex:0 0 auto">حفظ</button></div></div>';
   if(!isInsta){
-    var lim = walletLimit(w), bal = Number(w.balance)||0;
-    var pct = lim>0 ? (bal/lim)*100 : 0;
-    var pctTxt = (Math.round(pct*10)/10).toLocaleString("en-US",{minimumFractionDigits:0,maximumFractionDigits:1});
-    var width = Math.max(0, Math.min(100, pct));
-    var rem = lim - bal;
-    var remTxt = rem>=0 ? 'المتبقي: <b>'+fmt(rem)+' ج.م</b>' : 'تعدّى الليمت بـ: <b>'+fmt(-rem)+' ج.م</b>';
-    html += '<div class="limit-box"><div class="limit-head"><span>الليمت: <b class="money">'+fmt(lim)+' ج.م</b></span>' +
-      '<span>'+remTxt+'</span>' +
-      '<button class="editb" data-lim="'+w.id+'">تعديل الليمت</button></div>' +
-      '<div class="limit-bar"><div class="limit-fill'+(pct>=90 ? ' hot' : '')+'" style="width:'+width+'%"></div></div>' +
-      '<div class="limit-pct">الرصيد الحالي <span class="money">'+pctTxt+'%</span> من الليمت</div></div>' +
-      '<div class="hidden" id="limedit-'+w.id+'" style="padding:10px 0 12px;border-bottom:1px solid var(--line)"><div class="row">' +
-      '<input type="number" inputmode="decimal" step="any" min="0" id="liminput-'+w.id+'" value="'+lim+'">' +
-      '<button class="btn small" data-limsave="'+w.id+'" style="flex:0 0 auto">حفظ</button></div></div>';
+    html += limitBlock(w, "daily") + limitBlock(w, "monthly");
   }
+  html += '</div>';
   return html;
 }
 function renderWallets(){
   var ws = state.wallets.filter(function(w){return w.kind==="wallet";});
   var is = state.wallets.filter(function(w){return w.kind==="instapay";});
+  var nears = ws.map(function(w){ return { w:w, st:limitStatus(w) }; }).filter(function(x){ return x.st.near; });
+  $("lowAlert").innerHTML = nears.length ?
+    '<div class="alert-banner"><div class="ttl">⚠ تنبيه: محافظ قربت توصل لليمت</div>' +
+    nears.map(function(x){
+      var parts = [];
+      if(x.st.nearDaily) parts.push('فاضل '+fmt(x.st.dRem)+' ج.م على الليمت اليومي');
+      if(x.st.nearMonthly) parts.push('فاضل '+fmt(x.st.mRem)+' ج.م على الليمت الشهري');
+      return '<div class="aline"><span><span class="money">'+esc(x.w.number)+'</span> • '+esc(providerName(x.w.provider))+'</span>' +
+        '<span class="rem">'+parts.join(' • ')+'</span></div>';
+    }).join("") + '</div>' : "";
   $("walletList").innerHTML = ws.length ? ws.map(function(w){return walletRow(w,"wallet");}).join("") : '<div class="empty">لا توجد محافظ</div>';
   $("instaList").innerHTML = is.length ? is.map(function(w){return walletRow(w,"instapay");}).join("") : '<div class="empty">لا توجد حسابات انستاباي</div>';
 }
@@ -584,13 +652,14 @@ function walletsClick(e){
     return;
   }
   var lb = e.target.closest("[data-lim]");
-  if(lb){ var lbox = $("limedit-"+lb.getAttribute("data-lim")); if(lbox) lbox.classList.toggle("hidden"); return; }
+  if(lb){ var lbox = $("limedit-"+lb.getAttribute("data-lim")+"-"+lb.getAttribute("data-wid")); if(lbox) lbox.classList.toggle("hidden"); return; }
   var lsb = e.target.closest("[data-limsave]");
   if(lsb){
-    var lid = lsb.getAttribute("data-limsave"); var lw = findWallet(lid); if(!lw) return;
-    var lv = parseFloat($("liminput-"+lid).value);
+    var lkind = lsb.getAttribute("data-limsave"); var lid = lsb.getAttribute("data-wid"); var lw = findWallet(lid); if(!lw) return;
+    var lv = parseFloat($("liminput-"+lkind+"-"+lid).value);
     if(!(lv>0)){ toast("دخّل ليمت صح أكبر من صفر", true); return; }
-    lw.limit = lv; save(state); toast("تم تحديث ليمت " + lw.number); renderAll();
+    if(lkind==="daily") lw.dailyLimit = lv; else lw.monthlyLimit = lv;
+    save(state); toast("تم تحديث " + (lkind==="daily" ? "الليمت اليومي" : "الليمت الشهري") + " لـ " + lw.number); renderAll();
   }
 }
 $("walletList").addEventListener("click", walletsClick);
@@ -602,7 +671,7 @@ $("newWalletBtn").addEventListener("click", function(){
   if(dup){ toast("الرقم ده مسجل قبل كده بنفس النوع", true); return; }
   var bal = parseFloat($("newBalance").value) || 0;
   var nw = { id:uid(), number:num, provider:$("newProvider").value, kind:newKindVal, balance:bal };
-  if(newKindVal==="wallet") nw.limit = DEFAULT_LIMIT;
+  if(newKindVal==="wallet"){ nw.monthlyLimit = DEFAULT_MONTHLY_LIMIT; nw.dailyLimit = DEFAULT_DAILY_LIMIT; }
   state.wallets.push(nw);
   save(state);
   $("newNumber").value=""; $("newBalance").value="";
