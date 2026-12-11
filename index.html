@@ -99,6 +99,7 @@
   .stat{background:var(--bg2);border:1px solid var(--line);border-radius:11px;padding:10px;text-align:center}
   .stat .v{font-size:19px;font-weight:800;color:var(--gold-text)}
   .stat .k{font-size:12px;color:var(--muted);margin-top:2px}
+  #scr-deferred.locked > *:not(#daftarLockCard){display:none !important}
   .grid4{display:grid;grid-template-columns:1fr 1fr;gap:8px}
   .grid4 .stat .v{font-size:17px}
   .dtl{margin-top:8px;border-top:1px dashed var(--line);padding-top:6px}
@@ -437,6 +438,14 @@
 
   <!-- ===== DEFERRED (الأواجل) ===== -->
   <section id="scr-deferred" class="screen">
+    <div class="card" id="daftarLockCard" style="display:none">
+      <h3>أواجل الدفتر مقفولة</h3>
+      <div style="font-size:13px;color:var(--muted);line-height:1.8;text-align:center">اكتب كلمة سر الدفتر مرة واحدة. التطبيق بيفك الملف المشفّر على التليفون وبيفتكرها — مفيش أي حاجة بتترفع على النت.</div>
+      <label>كلمة سر الدفتر</label>
+      <input id="daftarPwInput" type="password" autocomplete="current-password" placeholder="كلمة السر">
+      <button class="btn" id="daftarPwBtn">افتح الأواجل</button>
+      <div id="daftarPwErr" style="font-size:13px;color:var(--red);margin-top:8px;text-align:center;min-height:18px"></div>
+    </div>
     <div class="card">
       <button class="btn secondary" id="daftarSyncBtn" style="margin-top:0">🔄 تحديث الأواجل من الدفتر</button>
       <div id="daftarSyncLine" style="font-size:13px;color:var(--muted);margin-top:8px;text-align:center;line-height:1.8"></div>
@@ -578,7 +587,7 @@ function seed(){
     inventory: SEED_INVENTORY.map(function(it, i){ return { id:"seedi"+(i+1), name:it[0], price:0, cost:it[2], qty:it[1] }; }),
     /* النقدية 53790 = 30000 (yawmia closing) + 20000 from احمد ابو عيشه − 3040 paid to سهير
        + 8830 from أبو وعد − 2000 paid to محمود فاروق, all cash in the drawer (2026-12-11). */
-    sales:[], closings:[], services:{ fawry:{balance:2395,set:true}, opay:{balance:644,set:true} }, accounts:{ capital:519457, cash:53790, myFawry:970 }, fbLastSync:0, daftarLastSync:0, daftarDate:"", daftarTotals:null, daftarShop:[],
+    sales:[], closings:[], services:{ fawry:{balance:2395,set:true}, opay:{balance:644,set:true} }, accounts:{ capital:519457, cash:53790, myFawry:970 }, fbLastSync:0, daftarLastSync:0, daftarDate:"", daftarTotals:null, daftarShop:[], daftarUnlocked:false,
     instaBaseTs: INSTA_BASE_TS, instaApplied: {},
     customers: SEED_CUSTOMERS.map(function(c, i){ return { id:"seedc"+(i+1), name:c[0], total:c[1], paid:c[2] }; })
       .concat(SEED_CREDITORS.map(function(c, i){ return { id:"seedcr"+(i+1), name:c[0], total:c[1], paid:c[2]||0, creditor:true }; })),
@@ -595,6 +604,7 @@ function load(){
       if(typeof s.daftarLastSync!=="number") s.daftarLastSync = 0;
       if(typeof s.daftarDate!=="string") s.daftarDate = "";
       if(!s.daftarTotals || typeof s.daftarTotals!=="object") s.daftarTotals = null;
+      if(typeof s.daftarUnlocked!=="boolean") s.daftarUnlocked = false;
       if(!Array.isArray(s.daftarShop)) s.daftarShop = [];
       if(typeof s.accounts.capital!=="number") s.accounts.capital = 0;
       if(typeof s.accounts.cash!=="number") s.accounts.cash = 0;
@@ -1728,6 +1738,19 @@ function deferredMatches(c, q){
   return normDigits(c.name).toLowerCase().indexOf(q) !== -1;
 }
 function renderDeferred(){
+  /* مقفولة: مفيش أرقام ولا أسماء تظهر قبل ما كلمة سر الدفتر تفتح */
+  var scr = document.getElementById("scr-deferred");
+  var lockCard = $("daftarLockCard");
+  if(!state.daftarUnlocked){
+    if(scr) scr.classList.add("locked");
+    if(lockCard) lockCard.style.display = "block";
+    var lt = $("deferredTotals"); if(lt) lt.innerHTML = "";
+    var ll = $("deferredList"); if(ll) ll.innerHTML = "";
+    var lc = $("creditList"); if(lc) lc.innerHTML = "";
+    return;
+  }
+  if(scr) scr.classList.remove("locked");
+  if(lockCard) lockCard.style.display = "none";
   var byRem = function(a,b){ return deferredRemaining(b) - deferredRemaining(a); };
   var allDebtors = deferredList().filter(function(c){ return !isCreditor(c); }).slice().sort(byRem);
   /* الأسماء اللي الدفتر بيقول إن المحل عليه — بنشيلها من قايمة التطبيق المحلية عشان ما تتكررش برقم قديم */
@@ -1904,8 +1927,36 @@ $("creditList").addEventListener("click", deferredClick);
    payment / إضافة أجل on a customer still works locally, but the next sync
    overwrites customers from the دفتر. تقفيل الحسابات gross/net recompute
    automatically from the synced list. */
-var DAFTAR_URL = "https://alquds-manawat.github.io/quds-daftar-k7p2/data-c6dc6d2a0f7a6114d12628633b510e86e3da05f9.json";
-var daftarBusy = false, daftarFailed = false;
+/* الملف المشفّر اللي صفحة الدفتر نفسها بتقراه — والفك بنفس كود الصفحة */
+var DAFTAR_ENC_URL = "https://alquds-manawat.github.io/quds-daftar-k7p2/daftar.json";
+var DAFTAR_PW_KEY = "quds_daftar_pw_v1";
+var daftarBusy = false, daftarFailed = false, daftarBadPass = false;
+function daftarB64buf(str){
+  var bin = atob(String(str||""));
+  var u = new Uint8Array(bin.length);
+  for(var i=0;i<bin.length;i++){ u[i] = bin.charCodeAt(i); }
+  return u;
+}
+/* نفس خطوات صفحة الدفتر: PBKDF2-SHA256 بالـiterations اللي في الملف، وبعدها AES-GCM */
+function daftarDecryptWith(pin){
+  var enc = new TextEncoder();
+  return fetch(DAFTAR_ENC_URL + "?t=" + Date.now(), {cache:"no-store"}).then(function(r){
+    if(!r.ok) throw new Error("blob " + r.status);
+    return r.json();
+  }).then(function(blob){
+    return crypto.subtle.importKey("raw", enc.encode(pin), "PBKDF2", false, ["deriveKey"]).then(function(km){
+      return crypto.subtle.deriveKey(
+        { name:"PBKDF2", salt: daftarB64buf(blob.salt), iterations: blob.iter, hash:"SHA-256" },
+        km, { name:"AES-GCM", length:256 }, false, ["decrypt"]);
+    }).then(function(key){
+      return crypto.subtle.decrypt({ name:"AES-GCM", iv: daftarB64buf(blob.iv) }, key, daftarB64buf(blob.ciphertext));
+    });
+  }).then(function(buf){
+    return JSON.parse(new TextDecoder().decode(buf));
+  });
+}
+function daftarStoredPass(){ try{ return localStorage.getItem(DAFTAR_PW_KEY)||""; }catch(e){ return ""; } }
+function daftarSetPass(p){ try{ if(p) localStorage.setItem(DAFTAR_PW_KEY,p); else localStorage.removeItem(DAFTAR_PW_KEY); }catch(e){} }
 function daftarParsePeople(payload){
   try{
     if(!payload || typeof payload!=="object" || Array.isArray(payload)) return null;
@@ -1961,6 +2012,11 @@ function renderDaftarLine(){
     try{ t = d.toLocaleString("ar-EG"); }catch(e){ t = d.toString(); }
     last = "آخر تحديث من الدفتر: " + t + (state.daftarDate ? " — تاريخ الدفتر: " + state.daftarDate : "");
   }
+  if(!daftarStoredPass() && !state.daftarUnlocked){
+    el.style.color = "var(--muted)";
+    el.textContent = "الأواجل مقفولة — اكتب كلمة سر الدفتر تحت عشان تفتح.";
+    return;
+  }
   if(daftarFailed){
     el.style.color = "var(--red)";
     el.textContent = "تعذر التحديث من الدفتر — الأواجل الحالية زي ما هي، تحقق من النت" + (last ? " (" + last + ")" : "");
@@ -1969,28 +2025,58 @@ function renderDaftarLine(){
   el.style.color = "var(--muted)";
   el.textContent = last;
 }
-function syncFromDaftar(manual){
+function syncFromDaftar(manual, passOverride){
   if(daftarBusy) return;
-  daftarBusy = true; daftarFailed = false; renderDaftarLine();
-  // Cache-busting query so a fresh دفتر snapshot is never stuck in cache.
-  fetch(DAFTAR_URL + "?t=" + Date.now(), {cache:"no-store"})
-    .then(function(r){ if(!r.ok) throw new Error("daftar "+r.status); return r.json(); })
+  var pass = passOverride || daftarStoredPass();
+  if(!pass){
+    daftarFailed = false; daftarBadPass = false;
+    renderDaftarLine(); renderDeferred();
+    return;
+  }
+  daftarBusy = true; daftarFailed = false; daftarBadPass = false; renderDaftarLine();
+  daftarDecryptWith(pass)
     .then(function(payload){
       if(!daftarApply(payload)) throw new Error("daftar invalid");
-      daftarBusy = false; daftarFailed = false;
+      state.daftarUnlocked = true;
+      daftarSetPass(pass);
+      daftarBusy = false; daftarFailed = false; daftarBadPass = false;
+      var err = $("daftarPwErr"); if(err) err.textContent = "";
+      var inp = $("daftarPwInput"); if(inp) inp.value = "";
       save(state);
       renderAll();
       if(manual) toast("تم تحديث الأواجل من الدفتر");
     })
-    .catch(function(){
-      // Offline / read failed / invalid payload: keep the local أواجل
-      // exactly as they are, delete nothing, just warn.
-      daftarBusy = false; daftarFailed = true;
-      renderDaftarLine();
-      if(manual) toast("تعذر التحديث من الدفتر — الأواجل زي ما هي", true);
+    .catch(function(e){
+      /* OperationError = كلمة السر غلط. أي حاجة تانية = النت أو الملف */
+      var wrong = !!(e && e.name === "OperationError");
+      daftarBusy = false;
+      daftarBadPass = wrong;
+      daftarFailed = !wrong;
+      if(wrong){
+        daftarSetPass("");
+        state.daftarUnlocked = false;
+        state.daftarTotals = null;
+        state.daftarShop = [];
+        save(state);
+        var err = $("daftarPwErr");
+        if(err) err.textContent = "كلمة السر غلط — جرّب تاني";
+      }
+      renderDaftarLine(); renderDeferred();
+      if(manual) toast(wrong ? "كلمة سر الدفتر غلط — مافيش أرقام اتفتحت" : "تعذر قراءة ملف الدفتر — تحقق من النت", true);
     });
 }
-$("daftarSyncBtn").addEventListener("click", function(){ syncFromDaftar(true); });
+$("daftarSyncBtn").addEventListener("click", function(){
+  if(!daftarStoredPass()){ renderDeferred(); return; }
+  syncFromDaftar(true);
+});
+$("daftarPwBtn").addEventListener("click", function(){
+  var inp = $("daftarPwInput");
+  var err = $("daftarPwErr");
+  var v = inp ? String(inp.value||"").trim() : "";
+  if(err) err.textContent = "";
+  if(!v){ if(err) err.textContent = "اكتب كلمة السر الأول"; return; }
+  syncFromDaftar(true, v);
+});
 
 /* ---------- Accounts closing (تقفيل الحسابات) ---------- */
 function accountsState(){
