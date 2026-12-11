@@ -39,6 +39,7 @@
   :root[data-theme="light"] .badge.other{background:#e8edf3;color:#5d6f87}
   :root[data-theme="light"] .badge.in{background:#d9f7e4;color:#15803d}
   :root[data-theme="light"] .badge.out{background:#ffe0e7;color:#be123c}
+  :root[data-theme="light"] .badge.cred{background:#e0f2fe;color:#0369a1}
   *{box-sizing:border-box}
   html,body{margin:0;padding:0}
   body{
@@ -114,6 +115,7 @@
   .badge.other{background:#26324a;color:var(--muted)}
   .badge.in{background:#0d2b1d;color:#4ade80}
   .badge.out{background:#3b1220;color:#fb7185}
+  .badge.cred{background:#0e2a3f;color:#7dd3fc}
   .empty{color:var(--muted);text-align:center;padding:22px 10px;font-size:14px;line-height:1.9}
   .toast{
     position:fixed;left:50%;transform:translateX(-50%) translateY(20px);opacity:0;pointer-events:none;
@@ -425,6 +427,8 @@
     </div>
     <h2>الزباين اللي عليهم فلوس</h2>
     <div class="card" id="deferredList"></div>
+    <h2>ناس ليهم فلوس عند المحل</h2>
+    <div class="card" id="creditList"></div>
   </section>
 </div>
 
@@ -461,8 +465,29 @@ var SEED_INSTA = ["01026410162","01155790602","01146833558"];
    These belong to the InstaPay accounts only — the cash wallets that share
    the same numbers are a different account and keep their own balances. */
 var SEED_INSTA_BALANCES = {"01026410162":2699,"01155790602":7800,"01146833558":700};
-/* No deferred customers are seeded in the public version (kept private). */
-var SEED_CUSTOMERS = [];
+/* Deferred customers imported from the دفتر الأواجل screenshots: [name, total owed, paid] */
+var SEED_CUSTOMERS = [
+  ["احمد انابيب",330000,195000],["احمد امبابي",67185,0],["احمد ابو عيشه",158000,138000],
+  ["عبد الله الشريف",20000,0],["حسني",113805,102000],["المستشار",27233,17421],
+  ["ابو رحمه",43000,33440],["ام محمد موبايل 1",8960,0],["أبو وعد",9330,500],
+  ["ام محمد موبايل 20",8340,0],["عمرو محمد",8045,0],["احمد جوز فاطمه",72200,64500],
+  ["ام محمد ملكه",9000,2000],["بولس",7000,0],["احمد الديب",8520,2020],
+  ["حسام صابر",30000,25000],["عبدالله ناصر اكسسوار",109215,105500],["احمد صاحب تحويل باس",7000,3500],
+  ["مصطفى ربيع",3500,0],["ابو علاء",15000,13000],["محمد فلفل",9000,7000],
+  ["فاطمه",1900,0],["اخت الشيخ احمد",4620,2850],["مصطفي ممدوح",20500,19000],
+  ["ابو هاجر",2625,1200],["زيزو قسط جديد",11400,10400],["طارق يحيي",1000,0],
+  ["عم جمال",1420,500],["عيد الريان",3120,2300],["نهي",659,0],
+  ["سليمان",645,0],["حمدي جلال",600,0],["صاصا",470,0],
+  ["نوال",5825,5370],["عزت",1346,900],["محمود الازهري",30200,30000],
+  ["احمد جاد",145,0],["ابو رامي 2 قسط",7100,7050],["احمد حسونه",50000,50000]
+];
+/* People the shop itself owes money to (رصيد ليهم عند المحل): [name, amount owed to them].
+   They live in the same customers list with creditor:true — total = the amount owed TO them,
+   paid = what the shop has already paid them back, remaining = total - paid.
+   They are subtracted from the أواجل in تقفيل الحسابات (الصافي). */
+var SEED_CREDITORS = [
+  ["سهير",3040],["محمود فاروق",10000]
+];
 /* Inventory imported from the old app: [name, quantity, purchase cost]. No selling price was
    provided for these items, so price stays 0 (unset) until Ahmed sets it himself. */
 var SEED_INVENTORY = [
@@ -513,8 +538,9 @@ function seed(){
   return { wallets:wallets,
     inventory: SEED_INVENTORY.map(function(it, i){ return { id:"seedi"+(i+1), name:it[0], price:0, cost:it[2], qty:it[1] }; }),
     sales:[], closings:[], services:{ fawry:{balance:2395,set:true}, opay:{balance:644,set:true} }, accounts:{ capital:519457, cash:30000 }, fbLastSync:0,
-    customers: SEED_CUSTOMERS.map(function(c, i){ return { id:"seedc"+(i+1), name:c[0], total:c[1], paid:c[2] }; }),
-    seeds:{ deferredV1:true, inventoryV1:true, yawmiaV1:true, instaYawmiaV1:true } };
+    customers: SEED_CUSTOMERS.map(function(c, i){ return { id:"seedc"+(i+1), name:c[0], total:c[1], paid:c[2] }; })
+      .concat(SEED_CREDITORS.map(function(c, i){ return { id:"seedcr"+(i+1), name:c[0], total:c[1], paid:0, creditor:true }; })),
+    seeds:{ deferredV1:true, inventoryV1:true, yawmiaV1:true, instaYawmiaV1:true, creditorsV1:true } };
 }
 function load(){
   try{
@@ -541,6 +567,17 @@ function load(){
           if(!exists) s.customers.push({ id:sid, name:c[0], total:c[1], paid:c[2] });
         });
         s.seeds.deferredV1 = true;
+        try{ localStorage.setItem(LS_KEY, JSON.stringify(s)); }catch(e){}
+      }
+      // Migration: add the two people the shop owes money to (creditors) once,
+      // keeping every existing customer untouched.
+      if(!s.seeds.creditorsV1){
+        SEED_CREDITORS.forEach(function(c, i){
+          var sid = "seedcr"+(i+1);
+          var exists = s.customers.some(function(x){ return x.id===sid; });
+          if(!exists) s.customers.push({ id:sid, name:c[0], total:c[1], paid:0, creditor:true });
+        });
+        s.seeds.creditorsV1 = true;
         try{ localStorage.setItem(LS_KEY, JSON.stringify(s)); }catch(e){}
       }
       // Migration: add the inventory imported from the old app once, keeping any
@@ -1266,22 +1303,48 @@ function deferredList(){
   return state.customers;
 }
 function deferredRemaining(c){ return Math.max(0, (Number(c.total)||0) - (Number(c.paid)||0)); }
-function deferredTotal(){
-  return deferredList().reduce(function(t,c){ return t + deferredRemaining(c); }, 0);
+function isCreditor(c){ return !!(c && c.creditor); }
+/* What customers still owe the shop (اللي على الناس) */
+function owedToPeople(){
+  return deferredList().reduce(function(t,c){ return t + (isCreditor(c) ? 0 : deferredRemaining(c)); }, 0);
 }
+/* What the shop still owes people (اللي عليه للناس) */
+function owedByShop(){
+  return deferredList().reduce(function(t,c){ return t + (isCreditor(c) ? deferredRemaining(c) : 0); }, 0);
+}
+/* Net أواجل used in تقفيل الحسابات: اللي على الناس − اللي عليه للناس */
+function deferredTotal(){ return owedToPeople() - owedByShop(); }
 function renderDeferred(){
-  var list = deferredList().slice().sort(function(a,b){ return deferredRemaining(b) - deferredRemaining(a); });
-  var tot = deferredTotal();
+  var byRem = function(a,b){ return deferredRemaining(b) - deferredRemaining(a); };
+  var list = deferredList().filter(function(c){ return !isCreditor(c); }).slice().sort(byRem);
+  var creds = deferredList().filter(isCreditor).slice().sort(byRem);
+  var onPeople = owedToPeople(), byShop = owedByShop(), net = onPeople - byShop;
   $("deferredTotals").innerHTML =
-    '<div class="card"><h3>إجمالي المتبقي على كل الزباين ('+list.length+' زبون)</h3>' +
-    '<div class="stat"><div class="v">'+fmt(tot)+' ج.م</div><div class="k">مجموع الأواجل المستحقة — وهو نفس رقم الأواجل في تقفيل الحسابات</div></div></div>';
-  if(!list.length){ $("deferredList").innerHTML = '<div class="empty">لا توجد أواجل مسجلة.<br>ضيف زبون عليه فلوس من فوق.</div>'; return; }
-  $("deferredList").innerHTML = list.map(function(c){
+    '<div class="card"><h3>صافي الأواجل ('+list.length+' زبون عليهم + '+creds.length+' ليهم عند المحل)</h3>' +
+    '<div class="stat"><div class="v">'+fmt(net)+' ج.م</div><div class="k">اللي على الناس '+fmt(onPeople)+' ج.م − اللي عليه للناس '+fmt(byShop)+' ج.م — وهو نفس رقم الأواجل في تقفيل الحسابات</div></div></div>';
+  if(!list.length){ $("deferredList").innerHTML = '<div class="empty">لا توجد أواجل مسجلة.<br>ضيف زبون عليه فلوس من فوق.</div>'; }
+  else $("deferredList").innerHTML = list.map(function(c){
     var rem = deferredRemaining(c);
     var h = '<div class="sale-row"><div class="top"><div style="font-weight:700">'+esc(c.name) +
       (rem<=0 ? ' <span class="badge in">خالص</span>' : '') + '</div>' +
       '<button class="del" data-custdel="'+c.id+'">حذف</button></div>' +
       '<div class="amt">المبلغ اللي عليه: <b>'+fmt(c.total)+' ج.م</b> • اتسدد: <b>'+fmt(c.paid)+' ج.م</b> • المتبقي عليه: <b>'+fmt(rem)+' ج.م</b></div>';
+    if(rem>0){
+      h += '<div class="row" style="margin-top:8px">' +
+        '<input type="number" inputmode="decimal" step="any" min="0" id="payinput-'+c.id+'" placeholder="مبلغ الدفعة (ج.م)">' +
+        '<button class="btn small" data-custpay="'+c.id+'" style="flex:0 0 auto">تسجيل دفعة</button></div>';
+    }
+    h += '</div>';
+    return h;
+  }).join("");
+  if(!creds.length){ $("creditList").innerHTML = '<div class="empty">لا يوجد حد ليه فلوس عند المحل دلوقتي.</div>'; return; }
+  $("creditList").innerHTML = creds.map(function(c){
+    var rem = deferredRemaining(c);
+    var h = '<div class="sale-row"><div class="top"><div style="font-weight:700">'+esc(c.name) +
+      ' <span class="badge cred">ليه عند المحل</span>' +
+      (rem<=0 ? ' <span class="badge in">اتسدد بالكامل</span>' : '') + '</div>' +
+      '<button class="del" data-custdel="'+c.id+'">حذف</button></div>' +
+      '<div class="amt">اللي ليه عند المحل: <b>'+fmt(c.total)+' ج.م</b> • المحل دفعله: <b>'+fmt(c.paid)+' ج.م</b> • المتبقي ليه: <b>'+fmt(rem)+' ج.م</b></div>';
     if(rem>0){
       h += '<div class="row" style="margin-top:8px">' +
         '<input type="number" inputmode="decimal" step="any" min="0" id="payinput-'+c.id+'" placeholder="مبلغ الدفعة (ج.م)">' +
@@ -1302,7 +1365,7 @@ $("custAddBtn").addEventListener("click", function(){
   toast("تمت إضافة " + name + " — عليه " + fmt(amount) + " ج.م");
   renderAll();
 });
-$("deferredList").addEventListener("click", function(e){
+function deferredClick(e){
   var pb = e.target.closest("[data-custpay]");
   if(pb){
     var c = deferredList().filter(function(x){ return x.id===pb.getAttribute("data-custpay"); })[0];
@@ -1310,10 +1373,14 @@ $("deferredList").addEventListener("click", function(e){
     var v = parseFloat($("payinput-"+c.id).value);
     var rem = deferredRemaining(c);
     if(!(v>0)){ toast("دخّل مبلغ الدفعة", true); return; }
-    if(v > rem){ toast("الدفعة أكبر من المتبقي عليه ("+fmt(rem)+" ج.م)", true); return; }
+    if(v > rem){ toast("الدفعة أكبر من المتبقي ("+fmt(rem)+" ج.م)", true); return; }
     c.paid = (Number(c.paid)||0) + v;
     save(state);
-    toast(deferredRemaining(c) <= 0 ? ("تمام — " + c.name + " سدد كل اللي عليه") : ("تم تسجيل دفعة " + fmt(v) + " ج.م من " + c.name + " — المتبقي: " + fmt(deferredRemaining(c)) + " ج.م"));
+    if(isCreditor(c)){
+      toast(deferredRemaining(c) <= 0 ? ("تمام — " + c.name + " خد كل اللي ليه عند المحل") : ("تم تسجيل دفعة " + fmt(v) + " ج.م لـ " + c.name + " — المتبقي ليه: " + fmt(deferredRemaining(c)) + " ج.م"));
+    } else {
+      toast(deferredRemaining(c) <= 0 ? ("تمام — " + c.name + " سدد كل اللي عليه") : ("تم تسجيل دفعة " + fmt(v) + " ج.م من " + c.name + " — المتبقي: " + fmt(deferredRemaining(c)) + " ج.م"));
+    }
     renderAll();
     return;
   }
@@ -1321,9 +1388,11 @@ $("deferredList").addEventListener("click", function(e){
   if(db){
     var id = db.getAttribute("data-custdel");
     state.customers = deferredList().filter(function(x){ return x.id!==id; });
-    save(state); toast("تم حذف الزبون من الأواجل"); renderAll();
+    save(state); toast("تم حذف الاسم من الأواجل"); renderAll();
   }
-});
+}
+$("deferredList").addEventListener("click", deferredClick);
+$("creditList").addEventListener("click", deferredClick);
 
 /* ---------- Accounts closing (تقفيل الحسابات) ---------- */
 function accountsState(){
@@ -1345,8 +1414,9 @@ function renderAccounts(){
   var defTot = deferredTotal();
   var cashBal = Number(acc.cash)||0;
   var grandTotal = wTot + iTot + fwBal + opBal + defTot + cashBal;
-  function accRow(label, val, editKey){
-    var h = '<div class="item-row"><div class="grow"><div class="name">'+label+'</div></div>' +
+  function accRow(label, val, editKey, detail){
+    var h = '<div class="item-row"><div class="grow"><div class="name">'+label+'</div>' +
+      (detail ? '<div class="meta">'+detail+'</div>' : '') + '</div>' +
       '<div class="money" style="color:var(--gold-text);font-size:17px">'+fmt(val)+' ج.م</div>';
     if(editKey) h += '<button class="editb" data-accedit="'+editKey+'">تعديل</button>';
     h += '</div>';
@@ -1374,7 +1444,7 @@ function renderAccounts(){
     accRow("رصيد انستاباي", iTot, null) +
     accRow("الرصيد اللي على فوري", fwBal, null) +
     accRow("الرصيد اللي على أوباي", opBal, null) +
-    accRow("الأواجل (المتبقي على الزباين)", defTot, null) +
+    accRow("الأواجل (الصافي)", defTot, null, fmt(owedToPeople()) + " ج.م على الناس − " + fmt(owedByShop()) + " ج.م عليه للناس") +
     accRow("النقدية (الفلوس اللي في الدرج)", cashBal, "cash") +
     '<div class="stat" style="margin-top:10px"><div class="v">'+fmt(grandTotal)+' ج.م</div><div class="k">إجمالي الفلوس الموجودة — محافظ + انستاباي + فوري + أوباي + الأواجل + النقدية</div></div>' +
     accRow("المتوقع (رأس المال + الأرباح)", expected, null) +
