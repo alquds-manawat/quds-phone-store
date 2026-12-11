@@ -1699,6 +1699,11 @@ function renderDeferred(){
         '<input type="number" inputmode="decimal" step="any" min="0" id="payinput-'+c.id+'" placeholder="مبلغ الدفعة (ج.م)">' +
         '<button class="btn small" data-custpay="'+c.id+'" style="flex:0 0 auto">تسجيل دفعة</button></div>';
     }
+    /* Always shown (even when settled): if he gives the shop more money,
+       adding an amount raises his total and remaining again. */
+    h += '<div class="row" style="margin-top:8px">' +
+      '<input type="number" inputmode="decimal" step="any" min="0" id="addinput-'+c.id+'" placeholder="مبلغ الإضافة (ج.م)">' +
+      '<button class="btn small secondary" data-credadd="'+c.id+'" style="flex:0 0 auto">إضافة مبلغ</button></div>';
     h += '</div>';
     return h;
   }).join("");
@@ -1716,6 +1721,19 @@ $("custAddBtn").addEventListener("click", function(){
   renderAll();
 });
 function deferredClick(e){
+  var ab = e.target.closest("[data-credadd]");
+  if(ab){
+    var ac = deferredList().filter(function(x){ return x && x.id===ab.getAttribute("data-credadd"); })[0];
+    if(!ac || !isCreditor(ac)) return;
+    var inp = $("addinput-"+ac.id);
+    var av = inp ? parseFloat(inp.value) : NaN;
+    if(!(av>0)){ toast("دخّل مبلغ الإضافة", true); return; }
+    ac.total = (Number(ac.total)||0) + av;
+    save(state);
+    toast("تمت إضافة " + fmt(av) + " ج.م للي ليه " + ac.name + " عند المحل — المتبقي ليه: " + fmt(deferredRemaining(ac)) + " ج.م");
+    renderAll();
+    return;
+  }
   var pb = e.target.closest("[data-custpay]");
   if(pb){
     var c = deferredList().filter(function(x){ return x.id===pb.getAttribute("data-custpay"); })[0];
