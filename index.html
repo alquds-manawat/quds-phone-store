@@ -695,6 +695,11 @@ function transferredIn(wid, dayKey, monKey){
   var tot = 0;
   state.sales.forEach(function(s){
     if(s.type!=="cash" || s.walletId!==wid) return;
+    // Only deposits (إيداع) consume the wallet limit — money leaving the wallet.
+    // Withdrawals (سحب) bring money INTO the wallet and never consume the limit.
+    // Applies to locally recorded sales and to sales imported from the old app
+    // (both store the direction in the same `service` field).
+    if(s.service!=="deposit" && s.service!=="إيداع" && s.service!=="ايداع") return;
     if(dayKey && s.date===dayKey) tot += Number(s.amount)||0;
     else if(monKey && typeof s.date==="string" && s.date.slice(0,7)===monKey) tot += Number(s.amount)||0;
   });
@@ -1043,7 +1048,7 @@ function limitBlock(w, kind){
   var lim = isDaily ? walletDailyLimit(w) : walletMonthlyLimit(w);
   var used = isDaily ? transferredToday(w.id) : transferredMonth(w.id);
   var title = isDaily ? "الليمت اليومي" : "الليمت الشهري";
-  var usedLabel = isDaily ? "اتحوّل النهاردة" : "اتحوّل الشهر ده";
+  var usedLabel = isDaily ? "إيداع النهاردة (بيستهلك الليمت)" : "إيداع الشهر ده (بيستهلك الليمت)";
   var pct = lim>0 ? (used/lim)*100 : 0;
   var pctTxt = (Math.round(pct*10)/10).toLocaleString("en-US",{minimumFractionDigits:0,maximumFractionDigits:1});
   var width = Math.max(0, Math.min(100, pct));
