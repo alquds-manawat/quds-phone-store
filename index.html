@@ -99,6 +99,15 @@
   .stat{background:var(--bg2);border:1px solid var(--line);border-radius:11px;padding:10px;text-align:center}
   .stat .v{font-size:19px;font-weight:800;color:var(--gold-text)}
   .stat .k{font-size:12px;color:var(--muted);margin-top:2px}
+  .grid4{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .grid4 .stat .v{font-size:17px}
+  .dtl{margin-top:8px;border-top:1px dashed var(--line);padding-top:6px}
+  .dtl summary{font-size:13px;color:var(--gold-text);cursor:pointer;padding:4px 0}
+  .dtl-row{border-top:1px solid var(--line);padding:6px 0;font-size:13px;line-height:1.7}
+  .dtl-row:first-of-type{border-top:none}
+  .dtl-day{color:var(--muted);font-size:12px}
+  .dtl-amt{font-weight:700}
+  .dtl-note{color:var(--muted)}
   .item-row{display:flex;align-items:center;gap:10px;padding:11px 0;border-bottom:1px solid var(--line)}
   .item-row:last-child{border-bottom:none}
   .item-row .grow{flex:1;min-width:0}
@@ -569,7 +578,7 @@ function seed(){
     inventory: SEED_INVENTORY.map(function(it, i){ return { id:"seedi"+(i+1), name:it[0], price:0, cost:it[2], qty:it[1] }; }),
     /* النقدية 53790 = 30000 (yawmia closing) + 20000 from احمد ابو عيشه − 3040 paid to سهير
        + 8830 from أبو وعد − 2000 paid to محمود فاروق, all cash in the drawer (2026-12-11). */
-    sales:[], closings:[], services:{ fawry:{balance:2395,set:true}, opay:{balance:644,set:true} }, accounts:{ capital:519457, cash:53790, myFawry:970 }, fbLastSync:0, daftarLastSync:0, daftarDate:"",
+    sales:[], closings:[], services:{ fawry:{balance:2395,set:true}, opay:{balance:644,set:true} }, accounts:{ capital:519457, cash:53790, myFawry:970 }, fbLastSync:0, daftarLastSync:0, daftarDate:"", daftarTotals:null, daftarShop:[],
     instaBaseTs: INSTA_BASE_TS, instaApplied: {},
     customers: SEED_CUSTOMERS.map(function(c, i){ return { id:"seedc"+(i+1), name:c[0], total:c[1], paid:c[2] }; })
       .concat(SEED_CREDITORS.map(function(c, i){ return { id:"seedcr"+(i+1), name:c[0], total:c[1], paid:c[2]||0, creditor:true }; })),
@@ -585,6 +594,8 @@ function load(){
       if(typeof s.fbLastSync!=="number") s.fbLastSync = 0;
       if(typeof s.daftarLastSync!=="number") s.daftarLastSync = 0;
       if(typeof s.daftarDate!=="string") s.daftarDate = "";
+      if(!s.daftarTotals || typeof s.daftarTotals!=="object") s.daftarTotals = null;
+      if(!Array.isArray(s.daftarShop)) s.daftarShop = [];
       if(typeof s.accounts.capital!=="number") s.accounts.capital = 0;
       if(typeof s.accounts.cash!=="number") s.accounts.cash = 0;
       if(typeof s.accounts.myFawry!=="number") s.accounts.myFawry = 0;
@@ -1723,9 +1734,32 @@ function renderDeferred(){
   var list = allDebtors.filter(function(c){ return deferredMatches(c, deferredQuery); });
   var creds = allCreds.filter(function(c){ return deferredMatches(c, deferredQuery); });
   var onPeople = owedToPeople(), byShop = owedByShop(), net = onPeople - byShop;
+  var dt = (state.daftarTotals && typeof state.daftarTotals==="object") ? state.daftarTotals : null;
+  var big = dt ? dt : { total:onPeople, paid:null, remaining:onPeople, names:allDebtors.length };
+  var shopSum = (state.daftarShop||[]).reduce(function(t,s){ return t + (Number(s.credit)||0); }, 0);
+  /* لو الدفتر باعت المحل عليه، نستعمله هو في الصافي بدل قايمة التطبيق المحلية */
+  if(state.daftarShop && state.daftarShop.length){ byShop = shopSum; net = big.remaining - byShop; onPeople = big.remaining; }
+  var shopCard = "";
+  if(state.daftarShop && state.daftarShop.length){
+    shopCard = '<div class="card"><h3>المحل عليه (من الدفتر)</h3>' +
+      state.daftarShop.map(function(s){
+        return '<div class="sale-row"><div class="top"><div class="who"><span class="nm">'+esc(s.name)+'</span>' +
+          '<span class="rem-big"><span class="rem-lbl">ليه عند المحل</span> '+fmt(s.credit)+' ج.م</span></div></div>' +
+          (s.note ? '<div class="amt">'+esc(s.note)+'</div>' : '') + '</div>';
+      }).join('') +
+      '<div class="amt" style="margin-top:6px">مجموع اللي للمحل عليهم: <b>'+fmt(shopSum)+' ج.م</b> — مش داخل في الباقي على الناس.</div></div>';
+  }
   $("deferredTotals").innerHTML =
-    '<div class="card"><h3>صافي الأواجل ('+allDebtors.length+' زبون عليهم + '+allCreds.length+' ليهم عند المحل)</h3>' +
-    '<div class="stat"><div class="v">'+fmt(net)+' ج.م</div><div class="k">اللي على الناس '+fmt(onPeople)+' ج.م − اللي عليه للناس '+fmt(byShop)+' ج.م — وهو نفس رقم الأواجل في تقفيل الحسابات</div></div></div>';
+    '<div class="card"><h3>أرقام الدفتر'+(state.daftarDate?' — '+esc(state.daftarDate):'')+'</h3>' +
+    '<div class="grid4">' +
+    '<div class="stat"><div class="v">'+fmt(big.total)+'</div><div class="k">إجمالي الأجل</div></div>' +
+    '<div class="stat"><div class="v">'+(big.paid==null?"—":fmt(big.paid))+'</div><div class="k">المدفوع</div></div>' +
+    '<div class="stat"><div class="v">'+fmt(big.remaining)+'</div><div class="k">الباقي على الناس</div></div>' +
+    '<div class="stat"><div class="v">'+fmt(big.names)+'</div><div class="k">عدد الأسماء</div></div>' +
+    '</div>' +
+    (dt ? '' : '<div class="empty" style="margin-top:8px">الأرقام دي محسوبة من الأسماء المحفوظة على التليفون. اضغط «تحديث الأواجل من الدفتر» عشان تيجي من الدفتر نفسه.</div>') +
+    '<div class="stat" style="margin-top:8px"><div class="v">'+fmt(net)+' ج.م</div><div class="k">صافي الأواجل: اللي على الناس '+fmt(onPeople)+' − اللي عليه للناس '+fmt(byShop)+'</div></div></div>' +
+    shopCard;
   if(!allDebtors.length){ $("deferredList").innerHTML = '<div class="empty">لا توجد أواجل مسجلة.<br>ضيف زبون عليه فلوس من فوق.</div>'; }
   else if(!list.length){ $("deferredList").innerHTML = '<div class="empty">لا توجد أسماء مطابقة للبحث</div>'; }
   else $("deferredList").innerHTML = list.map(function(c){
@@ -1735,6 +1769,14 @@ function renderDeferred(){
       (rem<=0 ? '<span class="badge in">خالص</span>' : '') + '</div>' +
       '<button class="del" data-custdel="'+c.id+'">حذف</button></div>' +
       '<div class="amt">المبلغ اللي عليه: <b>'+fmt(c.total)+' ج.م</b> • اتسدد: <b>'+fmt(c.paid)+' ج.م</b> • المتبقي عليه: <b>'+fmt(rem)+' ج.م</b></div>';
+    if(c.entries && c.entries.length){
+      h += '<details class="dtl"><summary>تفاصيل الحركات ('+c.entries.length+')</summary>' +
+        c.entries.map(function(en){
+          return '<div class="dtl-row"><div class="dtl-day">'+esc(en.day||'')+'</div>' +
+            '<div class="dtl-amt">'+fmt(en.amount)+' ج.م'+(en.paid?(' · مدفوع '+fmt(en.paid)+' ج.م'):'')+'</div>' +
+            (en.note?'<div class="dtl-note">'+esc(en.note)+'</div>':'') + '</div>';
+        }).join('') + '</details>';
+    }
     if(rem>0){
       h += '<div class="row" style="margin-top:8px">' +
         '<input type="number" inputmode="decimal" step="any" min="0" id="payinput-'+c.id+'" placeholder="مبلغ الدفعة (ج.م)">' +
@@ -1871,7 +1913,15 @@ function daftarParsePeople(payload){
       if(typeof p.name!=="string" || !p.name.trim()) return;
       if(typeof p.total!=="number" || !isFinite(p.total) || p.total<0) return;
       if(typeof p.paid!=="number" || !isFinite(p.paid) || p.paid<0) return;
-      out.push({ id:"daftar-"+(out.length+1), name:p.name.trim(), total:p.total, paid:p.paid });
+      var ents = [];
+      if(Array.isArray(p.entries)){
+        p.entries.forEach(function(e){
+          if(!e || typeof e!=="object") return;
+          ents.push({ amount:Number(e.amount)||0, paid:Number(e.paid)||0,
+                      note:(typeof e.note==="string"?e.note:""), day:(typeof e.day==="string"?e.day:"") });
+        });
+      }
+      out.push({ id:"daftar-"+(out.length+1), name:p.name.trim(), total:p.total, paid:p.paid, entries:ents });
     });
     return out.length ? out : null;
   }catch(e){ return null; }
@@ -1885,6 +1935,13 @@ function daftarApply(payload){
     state.customers = debtors.concat(creditors);
     state.daftarLastSync = Date.now();
     state.daftarDate = (typeof payload.date==="string") ? payload.date : "";
+    state.daftarTotals = (payload.totals && typeof payload.totals==="object") ? {
+      total:Number(payload.totals.total)||0, paid:Number(payload.totals.paid)||0,
+      remaining:Number(payload.totals.remaining)||0, names:Number(payload.totals.names)||0
+    } : null;
+    state.daftarShop = Array.isArray(payload.shopOwesCustomers) ? payload.shopOwesCustomers.filter(function(s){
+      return s && typeof s==="object" && typeof s.name==="string" && s.name.trim();
+    }).map(function(s){ return { name:s.name.trim(), credit:Number(s.credit)||0, note:(typeof s.note==="string"?s.note:"") }; }) : [];
     return true;
   }catch(e){ return false; }
 }
