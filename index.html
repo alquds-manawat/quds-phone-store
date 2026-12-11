@@ -446,6 +446,43 @@ var SEED_WALLETS = [
   ["Vodafone","01030698250",1433.81]
 ];
 var SEED_INSTA = ["01026410162","01155790602","01146833558"];
+/* No deferred customers are seeded in the public version (kept private). */
+var SEED_CUSTOMERS = [];
+/* Inventory imported from the old app: [name, quantity, purchase cost]. No selling price was
+   provided for these items, so price stays 0 (unset) until Ahmed sets it himself. */
+var SEED_INVENTORY = [
+  ["OTG BACI",19,30],["OTG-m",169,3],["TA201",6,70],["TC100",1,220],
+  ["TE004",31,115],["TE102",14,175],["TE103",5,205],["TE104",1,350],
+  ["TE200",9,190],["TE201",12,205],["TL200",2,250],["TL300",3,170],
+  ["TM101",29,80],["TQ101",6,105],["TQ202",7,195],["Tc201",1,265],
+  ["Tc300",7,165],["TI101",6,100],["airpods oraimo630",1,1700],["iphone oraimo",16,50],
+  ["necklace lite 311",0,535],["oraimo power Bank10000",0,405],["oraimo power Bank20000",4,810],["oraimo type -c",6,42.5],
+  ["otg - tc",36,7.5],["ريمكس otg",170,5],["plokama led",1,185],["pro2",18,195],
+  ["pro2 4mic",7,263],["smart watch 42",1,1170],["اسكرينه HD",285,12],["ايربودز الوان",1,200],
+  ["ايربودز برو",8,250],["ايربودز شو تك",1,800],["بطاريه",1,45],["بطاريه داود7562",1,75],
+  ["بطاريه نوكيا 2A",4,57.5],["بطاريه نوكيا جومانجي",15,32.75],["تشطيبات واساسيات المحل",1,20000],["دولفين ايفون",0,10],
+  ["رأس شاحن باكي",22,110],["راس شاحن سامسونج PD",10,145],["ريدر",14,6.75],["ريدر معدن10*1",225,9.5],
+  ["سكرين كينج كونج",281,18],["سماعه بلو",80,18.5],["سماعه بلوتوث سبورت",143,20],["سماعه دولفين",463,16.25],
+  ["شاحن 123",9,35],["شاحن CH",47,48],["شاحنFC مضي",106,100],["شاحن oppo",139,69],
+  ["شاحن ابره",472,25],["شاحن باكي ايفون",9,145],["شاحن باكي تايب سي",9,140],["شاحن تايب سي 25 واط",20,36],
+  ["شاحن جومانجي ميكرو",8,54],["شاحن دادو",15,45],["شاحن دولفين T. C",263,24],["شاحن عربيه 2A",5,75],
+  ["شاحن ميكرو 25 واط",77,33],["شاحن نمر 1 شعبي",19,45],["كابل ANSTY",7,49],["كابل N222",4,18.5],
+  ["كابل T.C اكسسوار مصر N6",1,50],["كابل X195 شعبي واو",8,13],["كابل استرونج",7,20],["كابل اكس سكوت",17,20],
+  ["كابل الأسد",33,26.5],["كابل اوبو",16,35],["كابل ايفون 2 متر",10,70],["كابل بافريان تايب سي",32,14],
+  ["كابل برطمان نمر1",74,35],["كابل بيما ايفون",140,30],["كابل بيما تايب سي",41,27],["كابل تايب سي n19",0,55],
+  ["كابل تايب سي باكي 2متر",1,80],["كابل تايب سي ف تايب سي 60واط",4,100],["كابل توب كور",8,50],["كابل ثري تك TL002",45,55],
+  ["كابل ثري تك TM002 سعر جديد",124,35],["كابل ثري تك TT002",4,47.5],["كابل ثري تك ميكرو",13,115],["كابل دولفين تايب سي",42,9.25],
+  ["كابل ديجتال تايب سي",12,45],["كابل ديجتال ميكرو",5,45],["كابل ميكرو 6A كيس",9,45],["كابل ميكرو N19 نمبر1",5,50],
+  ["كابل ميكرو وان تايب سي N19",0,55],["كابل120w",2,45],["كاميرات",1,6000],["كفر ساعه",10,35],
+  ["لينس كاميرا",40,20],["ماكنه",1,8500],["مكنه فوري تمليك",1,5500],["نجاره للباكيه وسيراميك",1,5000],
+  ["نمبر وان 1◇4",7,90],["هاند 2A-666",9,85],["هاند A70",19,65],["هاند AW",10,60],
+  ["هاند D21",221,14.25],["هاند FC",96,47],["هاند K1R",18,65],["هاند K3",54,95],
+  ["هاند u19",181,16.25],["هاند انكر شعبي",14,45],["هاند اوبو",38,30],["هاند ديجتال",24,65],
+  ["هاند سترونج عضم",39,45],["هاند سينبا",23,33],["هاند فري ياسون شبكه",67,20],["هاند نمبر 1 كيس",18,45],
+  ["هاند نمبر1",19,65],["هاند ياسون",18,21],["هاند ياسون x2",23,45],["هاند SY",114,24],
+  ["هاندpantone",26,35],["هاندsms",297,16.5],["هيدفون نمبر1",5,175],["هيدفونsodo",2,275],
+  ["وصله 6 امبير شعبي wwe تايب سي",79,12]
+];
 var DEFAULT_MONTHLY_LIMIT = 200000;
 var DEFAULT_DAILY_LIMIT = 60000;
 var NEAR_LIMIT_LEFT = 15000;
@@ -458,7 +495,11 @@ function seed(){
   var wallets = [];
   SEED_WALLETS.forEach(function(w){ wallets.push({id:uid()+w[1], number:w[1], provider:w[0], kind:"wallet", balance:w[2], monthlyLimit:DEFAULT_MONTHLY_LIMIT, dailyLimit:DEFAULT_DAILY_LIMIT}); });
   SEED_INSTA.forEach(function(n){ wallets.push({id:uid()+n+"i", number:n, provider:"InstaPay", kind:"instapay", balance:0}); });
-  return { wallets:wallets, inventory:[], sales:[], closings:[], services:{ fawry:{balance:0,set:false}, opay:{balance:0,set:false} }, accounts:{ capital:0, cash:0 }, customers:[] };
+  return { wallets:wallets,
+    inventory: SEED_INVENTORY.map(function(it, i){ return { id:"seedi"+(i+1), name:it[0], price:0, cost:it[2], qty:it[1] }; }),
+    sales:[], closings:[], services:{ fawry:{balance:0,set:false}, opay:{balance:0,set:false} }, accounts:{ capital:0, cash:0 },
+    customers: SEED_CUSTOMERS.map(function(c, i){ return { id:"seedc"+(i+1), name:c[0], total:c[1], paid:c[2] }; }),
+    seeds:{ deferredV1:true, inventoryV1:true } };
 }
 function load(){
   try{
@@ -474,6 +515,29 @@ function load(){
         if(typeof c.total!=="number") c.total = Number(c.total)||0;
         if(typeof c.paid!=="number") c.paid = Number(c.paid)||0;
       });
+      // Migration: add the deferred customers imported from دفتر الأواجل once,
+      // keeping any customers the user already added himself untouched.
+      if(!s.seeds || typeof s.seeds!=="object") s.seeds = {};
+      if(!s.seeds.deferredV1){
+        SEED_CUSTOMERS.forEach(function(c, i){
+          var sid = "seedc"+(i+1);
+          var exists = s.customers.some(function(x){ return x.id===sid; });
+          if(!exists) s.customers.push({ id:sid, name:c[0], total:c[1], paid:c[2] });
+        });
+        s.seeds.deferredV1 = true;
+        try{ localStorage.setItem(LS_KEY, JSON.stringify(s)); }catch(e){}
+      }
+      // Migration: add the inventory imported from the old app once, keeping any
+      // items the user already added himself (and all recorded sales) untouched.
+      if(!s.seeds.inventoryV1){
+        SEED_INVENTORY.forEach(function(it, i){
+          var sid = "seedi"+(i+1);
+          var exists = s.inventory.some(function(x){ return x.id===sid; });
+          if(!exists) s.inventory.push({ id:sid, name:it[0], price:0, cost:it[2], qty:it[1] });
+        });
+        s.seeds.inventoryV1 = true;
+        try{ localStorage.setItem(LS_KEY, JSON.stringify(s)); }catch(e){}
+      }
       ["fawry","opay"].forEach(function(k){
         if(!s.services[k] || typeof s.services[k].balance!=="number") s.services[k] = {balance:0, set:false};
         if(typeof s.services[k].set!=="boolean") s.services[k].set = false;
