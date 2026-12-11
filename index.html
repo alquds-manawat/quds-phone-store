@@ -610,6 +610,13 @@ function load(){
       if(typeof s.accounts.cash!=="number") s.accounts.cash = 0;
       if(typeof s.accounts.myFawry!=="number") s.accounts.myFawry = 0;
       if(!Array.isArray(s.customers)) s.customers = [];
+      // Repair: local فوري/أوباي profit is amount - cost (was stored as cost,
+      // so a 3,106 sale with 3,106 cost showed 3,106 profit instead of 0).
+      try{ s.sales.forEach(function(x){
+        if(x && (x.type==="fawry" || x.type==="opay") && !(typeof x.id==="string" && x.id.indexOf("fb:")===0)){
+          x.profit = Math.round(((Number(x.amount)||0) - (Number(x.cost)||0))*100)/100;
+        }
+      }); }catch(e){}
       // Drop empty/junk entries (null, non-objects) — they carry no money and
       // would break the أواجل screens. Every real customer object is kept
       // exactly as saved. (Same guard the sales list already has below.)
@@ -1321,7 +1328,7 @@ function doService(kind, svc){
   if(svc === "deposit") sv.balance -= amount; else sv.balance += amount;
   sv.set = true;
   state.sales.push({ id:uid(), date:todayKey(), ts:Date.now(), type:kind,
-    service:svc, amount:amount, cost:cost, profit:cost });
+    service:svc, amount:amount, cost:cost, profit:Math.round((amount-cost)*100)/100 });
   save(state);
   $(kind+"Amount").value = ""; $(kind+"Cost").value = "";
   toast("تم تسجيل " + (svc==="deposit" ? "إيداع " : "سحب ") + label + " — " + fmt(amount) + " ج.م — الرصيد الجديد: " + fmt(sv.balance) + " ج.م");
