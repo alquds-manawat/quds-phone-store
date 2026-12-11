@@ -485,7 +485,7 @@ var INSTA_BASE_TS = Date.parse("2026-12-11T06:40:00+02:00");
 var SEED_CUSTOMERS = [
   ["احمد انابيب",330000,195000],["احمد امبابي",67185,0],["احمد ابو عيشه",158000,158000],
   ["عبد الله الشريف",20000,0],["حسني",113805,102000],["المستشار",27233,17421],
-  ["ابو رحمه",43000,33440],["ام محمد موبايل 1",8960,0],["أبو وعد",9330,500],
+  ["ابو رحمه",43000,33440],["ام محمد موبايل 1",8960,0],["أبو وعد",9330,9330],
   ["ام محمد موبايل 20",8340,0],["عمرو محمد",8045,0],["احمد جوز فاطمه",72200,64500],
   ["ام محمد ملكه",9000,2000],["بولس",7000,0],["احمد الديب",8520,2020],
   ["حسام صابر",30000,25000],["عبدالله ناصر اكسسوار",109215,105500],["احمد صاحب تحويل باس",7000,3500],
@@ -560,7 +560,7 @@ function seed(){
     instaBaseTs: INSTA_BASE_TS, instaApplied: {},
     customers: SEED_CUSTOMERS.map(function(c, i){ return { id:"seedc"+(i+1), name:c[0], total:c[1], paid:c[2] }; })
       .concat(SEED_CREDITORS.map(function(c, i){ return { id:"seedcr"+(i+1), name:c[0], total:c[1], paid:c[2]||0, creditor:true }; })),
-    seeds:{ deferredV1:true, deferredV2:true, inventoryV1:true, yawmiaV1:true, instaYawmiaV1:true, creditorsV1:true, myFawryV1:true, settleAbuEishaV1:true, settleSoheirV1:true, settleCashDrawerV1:true } };
+    seeds:{ deferredV1:true, deferredV2:true, inventoryV1:true, yawmiaV1:true, instaYawmiaV1:true, creditorsV1:true, myFawryV1:true, settleAbuEishaV1:true, settleSoheirV1:true, settleCashDrawerV1:true, settleAbuWaadV1:true } };
 }
 function load(){
   try{
@@ -659,6 +659,27 @@ function load(){
             });
           }
           s.seeds.settleSoheirV1 = true;
+          try{ localStorage.setItem(LS_KEY, JSON.stringify(s)); }catch(e){}
+        }
+      }catch(e){}
+      // Migration (once, 2026-12-11): أبو وعد paid the last 8,830 he owed
+      // (total 9,330, paid was 500) → paid becomes 9,330, remaining 0, shown
+      // as خالص. Keyed on name + exact amounts, so it only touches that one
+      // record: if Ahmed already recorded the payment himself (paid is no
+      // longer 500) this is a no-op. Its own done-flag means a future new
+      // entry with the same name/amounts is never auto-settled. النقدية is
+      // deliberately not adjusted here. Isolated in its own try/catch so a
+      // failure can never wipe the saved data.
+      try{
+        if(!s.seeds.settleAbuWaadV1){
+          if(Array.isArray(s.customers)){
+            s.customers.forEach(function(c){
+              if(!c || typeof c!=="object" || Array.isArray(c)) return;
+              if(c.creditor) return;
+              if(c.name==="أبو وعد" && Number(c.total)===9330 && Number(c.paid)===500) c.paid = 9330;
+            });
+          }
+          s.seeds.settleAbuWaadV1 = true;
           try{ localStorage.setItem(LS_KEY, JSON.stringify(s)); }catch(e){}
         }
       }catch(e){}
