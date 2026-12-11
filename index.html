@@ -139,6 +139,16 @@
   .note{background:var(--gold-soft);border:1px solid var(--note-border);color:var(--note-text);border-radius:11px;padding:10px 12px;font-size:13.5px;line-height:1.8;margin-bottom:12px}
   .sale-row{padding:11px 0;border-bottom:1px solid var(--line)}
   .sale-row:last-child{border-bottom:none}
+  .sale-group + .sale-group{margin-top:22px}
+  .sale-group-head{
+    display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;
+    background:var(--gold-soft);border:1px solid var(--note-border);border-radius:10px;
+    padding:9px 12px;margin-bottom:2px;
+  }
+  .sale-group-head .gname{font-size:16px;font-weight:800;color:var(--gold-text)}
+  .sale-group-head .gcount{font-size:12.5px;font-weight:700;color:var(--muted)}
+  .sale-group-head .gprofit{font-size:13.5px;color:var(--muted)}
+  .sale-group-head .gprofit b{color:var(--text)}
   .sale-row .top{display:flex;justify-content:space-between;gap:8px;align-items:flex-start}
   .sale-row .amt{font-size:13px;color:var(--muted);margin-top:4px;line-height:1.8}
   .sale-row .amt b{color:var(--text)}
@@ -1311,17 +1321,78 @@ $("newWalletBtn").addEventListener("click", function(){
 
 /* ---------- Sales report ---------- */
 function typeLabel(s){
+  if(!s || typeof s!=="object") return "عملية";
   if(s.type==="accessory") return "اكسسوار: " + (s.itemName||"");
   if(s.type==="balance") return s.fb ? (s.desc||"من التطبيق القديم") : "شحن رصيد: " + (s.desc||"");
   if(s.type==="cash") return "كاش";
   if(s.type==="fawry") return "فوري";
   if(s.type==="opay") return "أوباي";
   if(s.type==="instapay") return "انستاباي";
-  return s.type;
+  return s.type || "عملية";
+}
+/* Display grouping for the sales report only — انستا / كاش / فيزا / اكسسوار /
+   فوري / أوباي / أخرى, each with its own separator header on the same screen.
+   This never changes any total, profit, closing or balance: it only decides
+   which section a row is shown under. Imported balance rows are classified by
+   their description (انستا and its common misspellings, فيزا); anything that
+   does not match — including a malformed entry — falls under أخرى. */
+var SALE_GROUPS = [
+  { key:"insta", label:"انستا" },
+  { key:"cash", label:"كاش" },
+  { key:"visa", label:"فيزا" },
+  { key:"acc", label:"اكسسوار" },
+  { key:"fawry", label:"فوري" },
+  { key:"opay", label:"أوباي" },
+  { key:"other", label:"أخرى" }
+];
+function saleGroupKey(s){
+  try{
+    if(!s || typeof s!=="object") return "other";
+    if(s.type==="instapay") return "insta";
+    if(s.type==="cash") return "cash";
+    if(s.type==="accessory") return "acc";
+    if(s.type==="fawry") return "fawry";
+    if(s.type==="opay") return "opay";
+    var imported = !!s.fb || (typeof s.id==="string" && s.id.indexOf("fb:")===0);
+    if(s.type==="balance" && imported){
+      var desc = normDigits(s.desc||"");
+      if(desc.indexOf("انستا")!==-1 || desc.indexOf("اسنتا")!==-1 || desc.indexOf("انسنا")!==-1) return "insta";
+      if(desc.indexOf("فيزا")!==-1) return "visa";
+    }
+  }catch(e){}
+  return "other";
+}
+function opsCountLabel(n){
+  if(n===1) return "عملية واحدة";
+  if(n===2) return "عمليتين";
+  return n + " عمليات";
+}
+function saleRowHTML(s){
+  var head, lines;
+  if(s.type==="cash" || s.type==="instapay"){
+    var sw = s.walletId ? findWallet(s.walletId) : null;
+    var sLabel = (s.type==="instapay" && sw && sw.code!=null && sw.code!=="") ? instaLabel(sw) : typeLabel(s);
+    head = '<span class="badge '+(s.service==="withdraw"?"in":"out")+'">'+(s.service==="withdraw"?"سحب":"إيداع")+'</span> ' + esc(sLabel);
+    lines = 'رقم المحفظة: <b class="money">'+esc(s.number||"")+'</b> ('+esc(sw ? instaLabel(sw) : providerName(s.provider))+')<br>' +
+      'المبلغ المحوّل: <b>'+fmt(s.amount)+' ج.م</b> • المدفوع / الرسوم: <b>'+fmt(s.cost)+' ج.م</b> • الربح: <b>'+fmt(s.profit)+' ج.م</b>';
+  } else if(s.type==="fawry" || s.type==="opay"){
+    head = '<span class="badge '+(s.service==="withdraw"?"in":"out")+'">'+(s.service==="withdraw"?"سحب":"إيداع")+'</span> ' + esc(typeLabel(s));
+    lines = 'المبلغ: <b>'+fmt(s.amount)+' ج.م</b> • التكلفة / الرسوم: <b>'+fmt(s.cost)+' ج.م</b> • الربح: <b>'+fmt(s.profit)+' ج.م</b>';
+  } else if(s.type==="accessory"){
+    head = esc(typeLabel(s));
+    lines = 'الكمية: <b>'+esc(s.qty==null?"":s.qty)+'</b> • سعر القطعة: <b>'+fmt(s.price)+' ج.م</b><br>الإجمالي: <b>'+fmt(s.total)+' ج.م</b> • الربح: <b>'+fmt(s.profit)+' ج.م</b>';
+  } else {
+    head = esc(typeLabel(s));
+    lines = 'السعر: <b>'+fmt(s.price)+' ج.م</b> • التكلفة: <b>'+fmt(s.cost)+' ج.م</b> • الربح: <b>'+fmt(s.profit)+' ج.م</b>';
+  }
+  return '<div class="sale-row"><div class="top"><div style="font-weight:700">'+head+'</div>' +
+    '<button class="del" data-del="'+esc(s.id||"")+'">حذف</button></div><div class="amt">'+lines+'</div></div>';
 }
 function renderSales(){
   var d = $("salesDate").value || todayKey();
-  var day = state.sales.filter(function(s){ return s.date===d; }).slice().sort(function(a,b){ return b.ts-a.ts; });
+  var allSales = Array.isArray(state.sales) ? state.sales : [];
+  var day = allSales.filter(function(s){ return !!s && typeof s==="object" && s.date===d; })
+    .slice().sort(function(a,b){ return (Number(b.ts)||0)-(Number(a.ts)||0); });
   var totSales=0, totProfit=0;
   day.forEach(function(s){
     totProfit += Number(s.profit)||0;
@@ -1334,33 +1405,25 @@ function renderSales(){
     '<div class="stat"><div class="v">'+fmt(totSales)+'</div><div class="k">إجمالي المبيعات (ج.م)</div></div>' +
     '<div class="stat"><div class="v">'+fmt(totProfit)+'</div><div class="k">ربح اليوم (ج.م)</div></div>';
   if(!day.length){ $("salesList").innerHTML = '<div class="empty">لا توجد مبيعات في اليوم ده</div>'; return; }
-  $("salesList").innerHTML = day.map(function(s){
-    var head, lines;
-    if(s.type==="cash" || s.type==="instapay"){
-      var sw = s.walletId ? findWallet(s.walletId) : null;
-      var sLabel = (s.type==="instapay" && sw && sw.code!=null && sw.code!=="") ? instaLabel(sw) : typeLabel(s);
-      head = '<span class="badge '+(s.service==="withdraw"?"in":"out")+'">'+(s.service==="withdraw"?"سحب":"إيداع")+'</span> ' + esc(sLabel);
-      lines = 'رقم المحفظة: <b class="money">'+esc(s.number||"")+'</b> ('+esc(sw ? instaLabel(sw) : providerName(s.provider))+')<br>' +
-        'المبلغ المحوّل: <b>'+fmt(s.amount)+' ج.م</b> • المدفوع / الرسوم: <b>'+fmt(s.cost)+' ج.م</b> • الربح: <b>'+fmt(s.profit)+' ج.م</b>';
-    } else if(s.type==="fawry" || s.type==="opay"){
-      head = '<span class="badge '+(s.service==="withdraw"?"in":"out")+'">'+(s.service==="withdraw"?"سحب":"إيداع")+'</span> ' + esc(typeLabel(s));
-      lines = 'المبلغ: <b>'+fmt(s.amount)+' ج.م</b> • التكلفة / الرسوم: <b>'+fmt(s.cost)+' ج.م</b> • الربح: <b>'+fmt(s.profit)+' ج.م</b>';
-    } else if(s.type==="accessory"){
-      head = esc(typeLabel(s));
-      lines = 'الكمية: <b>'+s.qty+'</b> • سعر القطعة: <b>'+fmt(s.price)+' ج.م</b><br>الإجمالي: <b>'+fmt(s.total)+' ج.م</b> • الربح: <b>'+fmt(s.profit)+' ج.م</b>';
-    } else {
-      head = esc(typeLabel(s));
-      lines = 'السعر: <b>'+fmt(s.price)+' ج.م</b> • التكلفة: <b>'+fmt(s.cost)+' ج.م</b> • الربح: <b>'+fmt(s.profit)+' ج.م</b>';
-    }
-    return '<div class="sale-row"><div class="top"><div style="font-weight:700">'+head+'</div>' +
-      '<button class="del" data-del="'+s.id+'">حذف</button></div><div class="amt">'+lines+'</div></div>';
+  var grouped = {};
+  SALE_GROUPS.forEach(function(g){ grouped[g.key] = []; });
+  day.forEach(function(s){ grouped[saleGroupKey(s)].push(s); });
+  $("salesList").innerHTML = SALE_GROUPS.filter(function(g){ return grouped[g.key].length; }).map(function(g){
+    var rows = grouped[g.key];
+    var gProfit = 0;
+    rows.forEach(function(s){ gProfit += Number(s.profit)||0; });
+    return '<div class="sale-group" data-group="'+g.key+'">' +
+      '<div class="sale-group-head"><span class="gname">'+esc(g.label)+'</span>' +
+      '<span class="gcount">'+opsCountLabel(rows.length)+'</span>' +
+      '<span class="gprofit">ربح القسم: <b>'+fmt(gProfit)+' ج.م</b></span></div>' +
+      rows.map(saleRowHTML).join("") + '</div>';
   }).join("");
 }
 $("salesDate").addEventListener("change", renderSales);
 $("salesList").addEventListener("click", function(e){
   var b = e.target.closest("[data-del]"); if(!b) return;
   var id = b.getAttribute("data-del");
-  var s = state.sales.filter(function(x){return x.id===id;})[0]; if(!s) return;
+  var s = (Array.isArray(state.sales)?state.sales:[]).filter(function(x){return !!x && typeof x==="object" && x.id===id;})[0]; if(!s) return;
   // Sales mirrored from the old app (fb:) never changed local balances/stock here —
   // balances come from the old app itself — so deleting one must not reverse anything.
   var isFb = typeof s.id==="string" && s.id.indexOf("fb:")===0;
@@ -1377,7 +1440,7 @@ $("salesList").addEventListener("click", function(e){
     var it = state.inventory.filter(function(i){return i.id===s.itemId;})[0];
     if(it) it.qty += Number(s.qty)||0;
   }
-  state.sales = state.sales.filter(function(x){return x.id!==id;});
+  state.sales = state.sales.filter(function(x){return !x || typeof x!=="object" || x.id!==id;});
   save(state); toast("تم حذف العملية ورجوع الرصيد"); renderAll();
 });
 
