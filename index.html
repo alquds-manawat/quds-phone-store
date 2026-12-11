@@ -669,30 +669,40 @@ function load(){
         s.seeds.myFawryV1 = true;
         try{ localStorage.setItem(LS_KEY, JSON.stringify(s)); }catch(e){}
       }
-      // Correct imported sales to the yawmia work-day (the work day starts
-      // at 06:00): a sale recorded between 00:00 and 05:59 belongs to the
-      // previous calendar day. Recomputed from the saved timestamp (ts) on
-      // every load, so sales imported by older builds — which used the plain
-      // calendar date — are fixed on the phone without needing a re-import.
-      // This is what aligns الأرباح (من 1 ديسمبر), تقفيل اليوم and the
-      // wallet limits with the yawmia app.
+      // The day boundary is midnight (the plain calendar date), the same rule
+      // the yawmia app now uses: a sale recorded at 01:52 belongs to that same
+      // calendar day, not the previous one. Recompute the date of every saved
+      // imported sale from its timestamp (ts) on every load, so sales dated by
+      // older builds — which used the 06:00 work-day — are fixed on the phone
+      // without needing a re-import. This is what aligns الأرباح (من 1 ديسمبر),
+      // تقفيل اليوم and the wallet limits with the yawmia app. Saved day
+      // closings (تقفيل اليوم records) are historical snapshots and are NOT
+      // rewritten here.
       // This runs in its own try/catch on purpose: if a single odd record
-      // (e.g. an empty entry in the sales list) makes it fail, load() must
-      // keep the saved data exactly as it is — never fall back to the empty
-      // seed defaults, which would wipe the sales and zero out the profits.
+      // (e.g. an empty entry in the sales list, or a row with no ts) makes it
+      // fail, load() must keep the saved data exactly as it is — never fall
+      // back to the empty seed defaults, which would wipe the sales and zero
+      // out the profits.
       try{
         if(Array.isArray(s.sales)){
-          var _wdChanged = false;
+          var _cdChanged = false;
+          // Drop empty/junk entries (null, non-objects) — they carry no money
+          // and would break the screens that read the sales list. Every real
+          // sale object is kept exactly as saved.
+          var _before = s.sales.length;
+          s.sales = s.sales.filter(function(x){ return !!x && typeof x==="object" && !Array.isArray(x); });
+          if(s.sales.length !== _before) _cdChanged = true;
           s.sales.forEach(function(x){
             if(!x || typeof x!=="object") return;
-            if(!(typeof x.id==="string" && x.id.indexOf("fb:")===0)) return;
+            var _imported = !!x.fb || (typeof x.id==="string" && x.id.indexOf("fb:")===0);
+            if(!_imported) return;
             var _ts = Number(x.ts)||0; if(!_ts) return;
             var _d = new Date(_ts);
-            if(_d.getHours() < 6) _d.setDate(_d.getDate()-1);
-            var _wd = todayKey(_d);
-            if(_wd && x.date !== _wd){ x.date = _wd; _wdChanged = true; }
+            if(isNaN(_d.getTime())) return;
+            var _cd = todayKey(_d);
+            if(_cd && x.date !== _cd){ x.date = _cd; _cdChanged = true; }
           });
-          if(_wdChanged){ try{ localStorage.setItem(LS_KEY, JSON.stringify(s)); }catch(e){} }
+          if(_cdChanged){ try{ localStorage.setItem(LS_KEY, JSON.stringify(s)); }catch(e){} }
         }
       }catch(e){}
       s.wallets.forEach(function(w){
@@ -1753,20 +1763,20 @@ function fbQuerySince(coll, field, sinceStr){
 function fbProviderForNumber(n){
   return {"010":"Vodafone","011":"Etisalat","012":"Orange","015":"WE"}[String(n).slice(0,3)] || "Vodafone";
 }
-/* Work-day date, the same rule as the yawmia app: the work day starts at
-   06:00, so a timestamp between 00:00 and 05:59 belongs to the previous
-   calendar day. Imported sales are stored under this date — not the plain
-   calendar date — so الأرباح (من 1 ديسمبر), تقفيل اليوم and the wallet
+/* Calendar date, the same rule as the yawmia app: the day boundary is
+   midnight, so a timestamp at 01:52 belongs to that same calendar day and
+   23:59 / next-day 00:01 land on different days. Imported sales are stored
+   under this date so الأرباح (من 1 ديسمبر), تقفيل اليوم and the wallet
    limits line up with the yawmia app. */
-function fbWorkDateFromTs(ts){
+function fbDateFromTs(ts){
   var n = Number(ts)||0; if(!n) return "";
   var d = new Date(n);
-  if(d.getHours() < 6) d.setDate(d.getDate()-1);
+  if(isNaN(d.getTime())) return "";
   return todayKey(d);
 }
-function fbWorkDate(at){
+function fbDate(at){
   var ts = Date.parse(at);
-  if(!isNaN(ts)){ var wd = fbWorkDateFromTs(ts); if(wd) return wd; }
+  if(!isNaN(ts)){ var cd = fbDateFromTs(ts); if(cd) return cd; }
   return String(at||"").slice(0,10);
 }
 function fbDocId(d, f){
@@ -1823,23 +1833,24 @@ function fbApplyItems(docs){
 function fbApplySales(balDocs, svcDocs){
   var have = {};
   state.sales.forEach(function(s){ if(s && typeof s==="object" && s.id) have[s.id] = 1; });
-  // Fix the work-day date of every already-imported sale from its saved
-  // timestamp first — this corrects sales that older builds imported with
-  // the plain calendar date, even ones outside the current fetch window.
+  // Fix the calendar date of every already-imported sale from its saved
+  // timestamp first — this corrects sales that older builds dated with the
+  // 06:00 work-day, even ones outside the current fetch window.
   state.sales.forEach(function(s){
-    if(!s || typeof s!=="object" || !s.fb) return;
-    var wd0 = fbWorkDateFromTs(s.ts);
-    if(wd0 && s.date !== wd0) s.date = wd0;
+    if(!s || typeof s!=="object") return;
+    if(!s.fb && !(typeof s.id==="string" && s.id.indexOf("fb:")===0)) return;
+    var cd0 = fbDateFromTs(s.ts);
+    if(cd0 && s.date !== cd0) s.date = cd0;
   });
   balDocs.forEach(function(d){
     var f = d.fields||{};
     var docId = fbDocId(d, f); if(!docId) return;
     var id = "fb:b:" + docId;
     var at = String(fbVal(f.dateOfSale)||"");
-    var date = fbWorkDate(at);
+    var date = fbDate(at);
     if(!/^\d{4}-\d{2}-\d{2}$/.test(date)) return;
     if(have[id]){
-      // Already imported: keep its work-day date correct.
+      // Already imported: keep its calendar date correct.
       state.sales.forEach(function(x){ if(x && typeof x==="object" && x.id===id) x.date = date; });
       return;
     }
@@ -1853,7 +1864,7 @@ function fbApplySales(balDocs, svcDocs){
     var docId = fbDocId(d, f); if(!docId) return;
     var id = "fb:s:" + docId;
     var at = String(fbVal(f.serviceDate)||"");
-    var date = fbWorkDate(at);
+    var date = fbDate(at);
     if(!/^\d{4}-\d{2}-\d{2}$/.test(date)) return;
     var num = fbDigits(fbVal(f.phoneNumber));
     var money = Number(fbVal(f.money))||0, ocost = Number(fbVal(f.cost))||0;
@@ -1862,7 +1873,7 @@ function fbApplySales(balDocs, svcDocs){
     // customer paid (المدفوع). Profit / fees stay money − cost.
     if(have[id]){
       // Already imported by an older build: correct its amount and its
-      // work-day date in place.
+      // calendar date in place.
       state.sales.forEach(function(x){ if(x && typeof x==="object" && x.id===id){ x.amount = ocost; x.date = date; } });
       return;
     }
