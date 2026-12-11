@@ -152,6 +152,12 @@
   .sale-row .top{display:flex;justify-content:space-between;gap:8px;align-items:flex-start}
   .sale-row .amt{font-size:13px;color:var(--muted);margin-top:4px;line-height:1.8}
   .sale-row .amt b{color:var(--text)}
+  .sale-row .who{display:flex;align-items:center;gap:4px 12px;flex-wrap:wrap;min-width:0}
+  .sale-row .who .nm{font-weight:700;font-size:16px}
+  .sale-row .top .del{flex:0 0 auto}
+  .rem-big{font-size:21px;font-weight:800;color:var(--gold-text);white-space:nowrap;line-height:1.35}
+  .rem-big .rem-lbl{font-size:12px;font-weight:700;color:var(--muted)}
+  .rem-big.zero{color:var(--muted)}
   .del{background:transparent;border:1px solid #7f2d2d;color:var(--red);border-radius:9px;padding:5px 11px;cursor:pointer;font-size:13px;min-height:36px}
   .editb{background:transparent;border:1px solid var(--line);color:var(--gold-text);border-radius:9px;padding:5px 11px;cursor:pointer;font-size:13px;min-height:36px}
   .limit-box{padding:0 0 12px;border-bottom:1px solid var(--line)}
@@ -1717,8 +1723,9 @@ function renderDeferred(){
   else if(!list.length){ $("deferredList").innerHTML = '<div class="empty">لا توجد أسماء مطابقة للبحث</div>'; }
   else $("deferredList").innerHTML = list.map(function(c){
     var rem = deferredRemaining(c);
-    var h = '<div class="sale-row"><div class="top"><div style="font-weight:700">'+esc(c.name) +
-      (rem<=0 ? ' <span class="badge in">خالص</span>' : '') + '</div>' +
+    var h = '<div class="sale-row"><div class="top"><div class="who"><span class="nm">'+esc(c.name)+'</span>' +
+      '<span class="rem-big'+(rem<=0?' zero':'')+'"><span class="rem-lbl">المتبقي عليه</span> '+fmt(rem)+' ج.م</span>' +
+      (rem<=0 ? '<span class="badge in">خالص</span>' : '') + '</div>' +
       '<button class="del" data-custdel="'+c.id+'">حذف</button></div>' +
       '<div class="amt">المبلغ اللي عليه: <b>'+fmt(c.total)+' ج.م</b> • اتسدد: <b>'+fmt(c.paid)+' ج.م</b> • المتبقي عليه: <b>'+fmt(rem)+' ج.م</b></div>';
     if(rem>0){
@@ -1739,9 +1746,10 @@ function renderDeferred(){
   if(!creds.length){ $("creditList").innerHTML = '<div class="empty">لا توجد أسماء مطابقة للبحث</div>'; return; }
   $("creditList").innerHTML = creds.map(function(c){
     var rem = deferredRemaining(c);
-    var h = '<div class="sale-row"><div class="top"><div style="font-weight:700">'+esc(c.name) +
-      ' <span class="badge cred">ليه عند المحل</span>' +
-      (rem<=0 ? ' <span class="badge in">اتسدد بالكامل</span>' : '') + '</div>' +
+    var h = '<div class="sale-row"><div class="top"><div class="who"><span class="nm">'+esc(c.name)+'</span>' +
+      '<span class="rem-big'+(rem<=0?' zero':'')+'"><span class="rem-lbl">المتبقي ليه</span> '+fmt(rem)+' ج.م</span>' +
+      '<span class="badge cred">ليه عند المحل</span>' +
+      (rem<=0 ? '<span class="badge in">اتسدد بالكامل</span>' : '') + '</div>' +
       '<button class="del" data-custdel="'+c.id+'">حذف</button></div>' +
       '<div class="amt">اللي ليه عند المحل: <b>'+fmt(c.total)+' ج.م</b> • المحل دفعله: <b>'+fmt(c.paid)+' ج.م</b> • المتبقي ليه: <b>'+fmt(rem)+' ج.م</b></div>';
     if(rem>0){
