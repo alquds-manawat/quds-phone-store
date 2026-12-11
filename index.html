@@ -329,6 +329,11 @@
     </div>
     <div class="totals" id="salesTotals"></div>
     <div class="card" id="salesList"></div>
+    <h2>تقفيل اليوم</h2>
+    <div class="card" id="closeToday"></div>
+    <div class="card hidden" id="closeConfirm"></div>
+    <h2>تقافيل سابقة</h2>
+    <div class="card" id="closingsList"></div>
   </section>
 
   <!-- ===== ADD TO INVENTORY ===== -->
@@ -434,12 +439,13 @@ function seed(){
   var wallets = [];
   SEED_WALLETS.forEach(function(w){ wallets.push({id:uid()+w[1], number:w[1], provider:w[0], kind:"wallet", balance:w[2], monthlyLimit:DEFAULT_MONTHLY_LIMIT, dailyLimit:DEFAULT_DAILY_LIMIT}); });
   SEED_INSTA.forEach(function(n){ wallets.push({id:uid()+n+"i", number:n, provider:"InstaPay", kind:"instapay", balance:0}); });
-  return { wallets:wallets, inventory:[], sales:[], services:{ fawry:{balance:0,set:false}, opay:{balance:0,set:false} } };
+  return { wallets:wallets, inventory:[], sales:[], closings:[], services:{ fawry:{balance:0,set:false}, opay:{balance:0,set:false} } };
 }
 function load(){
   try{
     var raw = localStorage.getItem(LS_KEY);
     if(raw){ var s = JSON.parse(raw); if(s && s.wallets && s.inventory && s.sales){
+      if(!Array.isArray(s.closings)) s.closings = [];
       if(!s.services) s.services = {};
       ["fawry","opay"].forEach(function(k){
         if(!s.services[k] || typeof s.services[k].balance!=="number") s.services[k] = {balance:0, set:false};
@@ -988,8 +994,81 @@ $("salesList").addEventListener("click", function(e){
   save(state); toast("تم حذف العملية ورجوع الرصيد"); renderAll();
 });
 
+/* ---------- Day closing (تقفيل اليوم) ---------- */
+function daySummary(d){
+  var count=0, total=0, profit=0, wd=0, dep=0;
+  state.sales.forEach(function(s){
+    if(s.date!==d) return;
+    count++;
+    profit += Number(s.profit)||0;
+    if(s.type==="accessory") total += Number(s.total)||0;
+    else if(s.type==="balance") total += Number(s.price)||0;
+    else total += Number(s.amount)||0;
+    if(s.service==="withdraw") wd += Number(s.amount)||0;
+    else if(s.service==="deposit") dep += Number(s.amount)||0;
+  });
+  return { count:count, total:total, profit:profit, withdraw:wd, deposit:dep };
+}
+function fmtDateAr(dstr){
+  var d = new Date(dstr+"T00:00:00");
+  if(isNaN(d.getTime())) return dstr;
+  try{ return d.toLocaleDateString("ar-EG",{weekday:"long", year:"numeric", month:"long", day:"numeric"}); }catch(e){ return dstr; }
+}
+function closingStatsHTML(sm){
+  return '<div class="grid2">' +
+    '<div class="stat"><div class="v">'+sm.count+'</div><div class="k">عدد العمليات</div></div>' +
+    '<div class="stat"><div class="v">'+fmt(sm.total)+'</div><div class="k">إجمالي المبالغ (ج.م)</div></div>' +
+    '<div class="stat"><div class="v">'+fmt(sm.profit)+'</div><div class="k">ربح اليوم (ج.م)</div></div>' +
+    '<div class="stat"><div class="v">'+fmt(sm.withdraw)+'</div><div class="k">سحب (ج.م)</div></div>' +
+    '<div class="stat"><div class="v">'+fmt(sm.deposit)+'</div><div class="k">إيداع (ج.م)</div></div>' +
+    '</div>';
+}
+function todayClosing(){
+  var t = todayKey();
+  return (state.closings||[]).filter(function(c){ return c.date===t; })[0] || null;
+}
+function renderClosing(){
+  var t = todayKey();
+  var sm = daySummary(t);
+  var closed = todayClosing();
+  $("closeToday").innerHTML = '<h3>ملخص النهاردة — '+esc(fmtDateAr(t))+'</h3>' + closingStatsHTML(sm) +
+    '<button class="btn" id="closeDayBtn">'+(closed ? 'تحديث تقفيل اليوم' : 'قفل اليوم')+'</button>' +
+    (closed ? '<div style="color:var(--muted);font-size:13px;margin-top:8px;text-align:center">اليوم ده اتقفل قبل كده — لو سجلت عمليات جديدة دوس «تحديث تقفيل اليوم» عشان الملخص المحفوظ يتحدث.</div>' : '');
+  var conf = $("closeConfirm");
+  if(closed){
+    conf.classList.remove("hidden");
+    conf.innerHTML = '<h3>✅ تم تقفيل اليوم</h3>' + closingStatsHTML(closed) +
+      '<div style="color:var(--muted);font-size:13px;margin-top:8px">ده ملخص التقفيل المحفوظ — مبيعات اليوم لسه موجودة في التقرير فوق زي ما هي، التقفيل ملخص محفوظ مش مسح.</div>';
+  } else {
+    conf.classList.add("hidden");
+    conf.innerHTML = "";
+  }
+  var list = (state.closings||[]).slice().sort(function(a,b){ return a.date < b.date ? 1 : (a.date > b.date ? -1 : 0); });
+  $("closingsList").innerHTML = list.length ? list.map(function(c){
+    return '<div class="item-row"><div class="grow"><div class="name">'+esc(fmtDateAr(c.date))+'</div>' +
+      '<div class="meta">عمليات: '+c.count+' • سحب: '+fmt(c.withdraw)+' ج.م • إيداع: '+fmt(c.deposit)+' ج.م</div></div>' +
+      '<div style="text-align:left"><div class="meta">الإجمالي / الربح (ج.م)</div><div class="money" style="color:var(--gold-text);font-size:16px">'+fmt(c.total)+' / '+fmt(c.profit)+'</div></div></div>';
+  }).join("") : '<div class="empty">لا توجد تقافيل سابقة لسه — أول ما تقفل يوم هيظهر هنا</div>';
+}
+$("closeToday").addEventListener("click", function(e){
+  if(e.target.id !== "closeDayBtn") return;
+  var t = todayKey();
+  var sm = daySummary(t);
+  if(!Array.isArray(state.closings)) state.closings = [];
+  var existing = todayClosing();
+  if(existing){
+    existing.count = sm.count; existing.total = sm.total; existing.profit = sm.profit;
+    existing.withdraw = sm.withdraw; existing.deposit = sm.deposit; existing.ts = Date.now();
+  } else {
+    state.closings.push({ id:uid(), date:t, count:sm.count, total:sm.total, profit:sm.profit, withdraw:sm.withdraw, deposit:sm.deposit, ts:Date.now() });
+  }
+  save(state);
+  toast("تم تقفيل اليوم — " + sm.count + " عملية، ربح " + fmt(sm.profit) + " ج.م");
+  renderAll();
+});
+
 /* ---------- Render all ---------- */
-function renderAll(){ renderAcc(); renderCash(); renderFawry(); renderOpay(); renderInsta(); renderInventory(); renderWallets(); renderSales(); }
+function renderAll(){ renderAcc(); renderCash(); renderFawry(); renderOpay(); renderInsta(); renderInventory(); renderWallets(); renderSales(); renderClosing(); }
 
 $("themeSeg").addEventListener("click", function(e){
   var b = e.target.closest("button"); if(!b) return;
