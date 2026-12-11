@@ -202,7 +202,8 @@
     <div class="tabs" id="sellTabs">
       <button data-tab="acc" class="active">اكسسوار</button>
       <button data-tab="cash">كاش</button>
-      <button data-tab="balance">رصيد</button>
+      <button data-tab="fawry">فوري</button>
+      <button data-tab="opay">أوباي</button>
       <button data-tab="instapay">انستاباي</button>
     </div>
 
@@ -245,17 +246,40 @@
       <div id="cashDaily"></div>
     </div>
 
-    <!-- Balance top-up -->
-    <div id="tab-balance" class="subscreen">
+    <!-- Fawry -->
+    <div id="tab-fawry" class="subscreen">
       <div class="card">
-        <label>الوصف</label>
-        <input id="balDesc" type="text" placeholder="مثال: شحن كارت فودافون ١٠٠">
-        <div class="row">
-          <div><label>السعر (ج.م)</label><input id="balPrice" type="number" inputmode="decimal" min="0" step="any" placeholder="0"></div>
-          <div><label>التكلفة (ج.م)</label><input id="balCost" type="number" inputmode="decimal" min="0" step="any" placeholder="0"></div>
+        <label>نوع الخدمة</label>
+        <div class="seg" id="fawryService">
+          <button data-svc="withdraw" class="active">سحب</button>
+          <button data-svc="deposit">إيداع</button>
         </div>
-        <button class="btn" id="balBtn">شحن</button>
+        <div class="row">
+          <div><label>المبلغ (ج.م)</label><input id="fawryAmount" type="number" inputmode="decimal" min="0" step="any" placeholder="0"></div>
+          <div><label>التكلفة / الرسوم (ج.م)</label><input id="fawryCost" type="number" inputmode="decimal" min="0" step="any" placeholder="0"></div>
+        </div>
+        <button class="btn" id="fawryBtn">سحب / إيداع</button>
       </div>
+      <h2>ملخص اليوم — فوري</h2>
+      <div id="fawryDaily"></div>
+    </div>
+
+    <!-- Opay -->
+    <div id="tab-opay" class="subscreen">
+      <div class="card">
+        <label>نوع الخدمة</label>
+        <div class="seg" id="opayService">
+          <button data-svc="withdraw" class="active">سحب</button>
+          <button data-svc="deposit">إيداع</button>
+        </div>
+        <div class="row">
+          <div><label>المبلغ (ج.م)</label><input id="opayAmount" type="number" inputmode="decimal" min="0" step="any" placeholder="0"></div>
+          <div><label>التكلفة / الرسوم (ج.م)</label><input id="opayCost" type="number" inputmode="decimal" min="0" step="any" placeholder="0"></div>
+        </div>
+        <button class="btn" id="opayBtn">سحب / إيداع</button>
+      </div>
+      <h2>ملخص اليوم — أوباي</h2>
+      <div id="opayDaily"></div>
     </div>
 
     <!-- InstaPay -->
@@ -428,7 +452,7 @@ function applyTheme(t, saveIt){
 
 var state = load();
 var editingItemId = null;
-var cashSvc = "withdraw", instaSvc = "withdraw", newKindVal = "wallet";
+var cashSvc = "withdraw", instaSvc = "withdraw", fawrySvc = "withdraw", opaySvc = "withdraw", newKindVal = "wallet";
 var walletSort = "desc";
 var walletQuery = "";
 
@@ -481,7 +505,7 @@ $("sellTabs").addEventListener("click", function(e){
   var tab = b.getAttribute("data-tab");
   var btns = $("sellTabs").querySelectorAll("button");
   for(var i=0;i<btns.length;i++) btns[i].classList.toggle("active", btns[i]===b);
-  ["acc","cash","balance","instapay"].forEach(function(t){ $("tab-"+t).classList.toggle("active", t===tab); });
+  ["acc","cash","fawry","opay","instapay"].forEach(function(t){ $("tab-"+t).classList.toggle("active", t===tab); });
   renderAll();
 });
 function segWire(id, cb){
@@ -494,6 +518,8 @@ function segWire(id, cb){
 }
 segWire("cashService", function(b){ cashSvc = b.getAttribute("data-svc"); });
 segWire("instaService", function(b){ instaSvc = b.getAttribute("data-svc"); });
+segWire("fawryService", function(b){ fawrySvc = b.getAttribute("data-svc"); });
+segWire("opayService", function(b){ opaySvc = b.getAttribute("data-svc"); });
 segWire("newKind", function(b){ newKindVal = b.getAttribute("data-kind"); if(newKindVal==="instapay") $("newProvider").value = "InstaPay"; });
 segWire("walletSort", function(b){ walletSort = b.getAttribute("data-sort"); renderWallets(); });
 
@@ -640,18 +666,35 @@ function doTransfer(kind, svc, walletId, amountId, costId){
 $("cashBtn").addEventListener("click", function(){ doTransfer("cash", cashSvc, pickSel.cash, "cashAmount", "cashCost"); });
 $("instaBtn").addEventListener("click", function(){ doTransfer("instapay", instaSvc, pickSel.insta, "instaAmount", "instaCost"); });
 
-/* ---------- Sell: balance top-up ---------- */
-$("balBtn").addEventListener("click", function(){
-  var desc = $("balDesc").value.trim();
-  var price = parseFloat($("balPrice").value), cost = parseFloat($("balCost").value) || 0;
-  if(!desc){ toast("اكتب وصف الشحن", true); return; }
-  if(!(price>0)){ toast("دخّل السعر", true); return; }
-  state.sales.push({ id:uid(), date:todayKey(), ts:Date.now(), type:"balance",
-    desc:desc, price:price, cost:cost, profit:price-cost });
+/* ---------- Sell: fawry / opay (service transactions, like cash but no wallet) ---------- */
+function doService(kind, svc){
+  var label = kind==="fawry" ? "فوري" : "أوباي";
+  var amount = parseFloat($(kind+"Amount").value), cost = parseFloat($(kind+"Cost").value) || 0;
+  if(!(amount>0)){ toast("دخّل المبلغ", true); return; }
+  state.sales.push({ id:uid(), date:todayKey(), ts:Date.now(), type:kind,
+    service:svc, amount:amount, cost:cost, profit:cost });
   save(state);
-  $("balDesc").value=""; $("balPrice").value=""; $("balCost").value="";
-  toast("تم تسجيل الشحن"); renderAll();
-});
+  $(kind+"Amount").value = ""; $(kind+"Cost").value = "";
+  toast("تم تسجيل " + (svc==="deposit" ? "إيداع " : "سحب ") + label + " — " + fmt(amount) + " ج.م");
+  renderAll();
+}
+$("fawryBtn").addEventListener("click", function(){ doService("fawry", fawrySvc); });
+$("opayBtn").addEventListener("click", function(){ doService("opay", opaySvc); });
+function renderServiceDaily(containerId, type, label){
+  var t = todayKey();
+  var inn=0, out=0, cnt=0, prof=0;
+  state.sales.forEach(function(s){
+    if(s.type===type && s.date===t){
+      cnt++; prof += Number(s.profit)||0;
+      if(s.service==="withdraw") inn += Number(s.amount)||0; else out += Number(s.amount)||0;
+    }
+  });
+  $(containerId).innerHTML = '<div class="card"><div class="item-row"><div class="grow"><div class="name">'+label+'</div>' +
+    '<div class="meta">سحب النهاردة: '+fmt(inn)+' ج.م • إيداع النهاردة: '+fmt(out)+' ج.م • عمليات النهاردة: '+cnt+'</div></div>' +
+    '<div style="text-align:left"><div class="meta">ربح اليوم</div><div class="money" style="color:var(--gold-text);font-size:17px">'+fmt(prof)+' ج.م</div></div></div></div>';
+}
+function renderFawry(){ renderServiceDaily("fawryDaily", "fawry", "فوري"); }
+function renderOpay(){ renderServiceDaily("opayDaily", "opay", "أوباي"); }
 
 /* ---------- Inventory ---------- */
 $("invSaveBtn").addEventListener("click", function(){
@@ -829,6 +872,8 @@ function typeLabel(s){
   if(s.type==="accessory") return "اكسسوار: " + (s.itemName||"");
   if(s.type==="balance") return "شحن رصيد: " + (s.desc||"");
   if(s.type==="cash") return "كاش";
+  if(s.type==="fawry") return "فوري";
+  if(s.type==="opay") return "أوباي";
   if(s.type==="instapay") return "انستاباي";
   return s.type;
 }
@@ -853,6 +898,9 @@ function renderSales(){
       head = '<span class="badge '+(s.service==="withdraw"?"in":"out")+'">'+(s.service==="withdraw"?"سحب":"إيداع")+'</span> ' + esc(typeLabel(s));
       lines = 'رقم المحفظة: <b class="money">'+esc(s.number||"")+'</b> ('+esc(providerName(s.provider))+')<br>' +
         'المبلغ المحوّل: <b>'+fmt(s.amount)+' ج.م</b> • المدفوع / الرسوم: <b>'+fmt(s.cost)+' ج.م</b> • الربح: <b>'+fmt(s.profit)+' ج.م</b>';
+    } else if(s.type==="fawry" || s.type==="opay"){
+      head = '<span class="badge '+(s.service==="withdraw"?"in":"out")+'">'+(s.service==="withdraw"?"سحب":"إيداع")+'</span> ' + esc(typeLabel(s));
+      lines = 'المبلغ: <b>'+fmt(s.amount)+' ج.م</b> • التكلفة / الرسوم: <b>'+fmt(s.cost)+' ج.م</b> • الربح: <b>'+fmt(s.profit)+' ج.م</b>';
     } else if(s.type==="accessory"){
       head = esc(typeLabel(s));
       lines = 'الكمية: <b>'+s.qty+'</b> • سعر القطعة: <b>'+fmt(s.price)+' ج.م</b><br>الإجمالي: <b>'+fmt(s.total)+' ج.م</b> • الربح: <b>'+fmt(s.profit)+' ج.م</b>';
@@ -883,7 +931,7 @@ $("salesList").addEventListener("click", function(e){
 });
 
 /* ---------- Render all ---------- */
-function renderAll(){ renderAcc(); renderCash(); renderInsta(); renderInventory(); renderWallets(); renderSales(); }
+function renderAll(){ renderAcc(); renderCash(); renderFawry(); renderOpay(); renderInsta(); renderInventory(); renderWallets(); renderSales(); }
 
 $("themeSeg").addEventListener("click", function(e){
   var b = e.target.closest("button"); if(!b) return;
