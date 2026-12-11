@@ -457,7 +457,7 @@ function seed(){
   var wallets = [];
   SEED_WALLETS.forEach(function(w){ wallets.push({id:uid()+w[1], number:w[1], provider:w[0], kind:"wallet", balance:w[2], monthlyLimit:DEFAULT_MONTHLY_LIMIT, dailyLimit:DEFAULT_DAILY_LIMIT}); });
   SEED_INSTA.forEach(function(n){ wallets.push({id:uid()+n+"i", number:n, provider:"InstaPay", kind:"instapay", balance:0}); });
-  return { wallets:wallets, inventory:[], sales:[], closings:[], services:{ fawry:{balance:0,set:false}, opay:{balance:0,set:false} }, accounts:{ capital:0 }, customers:[] };
+  return { wallets:wallets, inventory:[], sales:[], closings:[], services:{ fawry:{balance:0,set:false}, opay:{balance:0,set:false} }, accounts:{ capital:0, cash:0 }, customers:[] };
 }
 function load(){
   try{
@@ -465,8 +465,9 @@ function load(){
     if(raw){ var s = JSON.parse(raw); if(s && s.wallets && s.inventory && s.sales){
       if(!Array.isArray(s.closings)) s.closings = [];
       if(!s.services) s.services = {};
-      if(!s.accounts || typeof s.accounts!=="object") s.accounts = { capital:0 };
+      if(!s.accounts || typeof s.accounts!=="object") s.accounts = { capital:0, cash:0 };
       if(typeof s.accounts.capital!=="number") s.accounts.capital = 0;
+      if(typeof s.accounts.cash!=="number") s.accounts.cash = 0;
       if(!Array.isArray(s.customers)) s.customers = [];
       s.customers.forEach(function(c){
         if(typeof c.total!=="number") c.total = Number(c.total)||0;
@@ -1159,8 +1160,9 @@ $("deferredList").addEventListener("click", function(e){
 
 /* ---------- Accounts closing (تقفيل الحسابات) ---------- */
 function accountsState(){
-  if(!state.accounts || typeof state.accounts!=="object") state.accounts = { capital:0 };
+  if(!state.accounts || typeof state.accounts!=="object") state.accounts = { capital:0, cash:0 };
   if(typeof state.accounts.capital!=="number") state.accounts.capital = 0;
+  if(typeof state.accounts.cash!=="number") state.accounts.cash = 0;
   return state.accounts;
 }
 function renderAccounts(){
@@ -1174,7 +1176,8 @@ function renderAccounts(){
   var profit = 0;
   state.sales.forEach(function(s){ profit += Number(s.profit)||0; });
   var defTot = deferredTotal();
-  var grandTotal = wTot + iTot + fwBal + opBal + defTot;
+  var cashBal = Number(acc.cash)||0;
+  var grandTotal = wTot + iTot + fwBal + opBal + defTot + cashBal;
   function accRow(label, val, editKey){
     var h = '<div class="item-row"><div class="grow"><div class="name">'+label+'</div></div>' +
       '<div class="money" style="color:var(--gold-text);font-size:17px">'+fmt(val)+' ج.م</div>';
@@ -1205,7 +1208,8 @@ function renderAccounts(){
     accRow("الرصيد اللي على فوري", fwBal, null) +
     accRow("الرصيد اللي على أوباي", opBal, null) +
     accRow("الأواجل (المتبقي على الزباين)", defTot, null) +
-    '<div class="stat" style="margin-top:10px"><div class="v">'+fmt(grandTotal)+' ج.م</div><div class="k">إجمالي الفلوس الموجودة — محافظ + انستاباي + فوري + أوباي + الأواجل</div></div>' +
+    accRow("النقدية (الفلوس اللي في الدرج)", cashBal, "cash") +
+    '<div class="stat" style="margin-top:10px"><div class="v">'+fmt(grandTotal)+' ج.م</div><div class="k">إجمالي الفلوس الموجودة — محافظ + انستاباي + فوري + أوباي + الأواجل + النقدية</div></div>' +
     accRow("المتوقع (رأس المال + الأرباح)", expected, null) +
     accRow("الموجود فعلاً", grandTotal, null) +
     diffHtml;
@@ -1219,7 +1223,7 @@ $("accountsClose").addEventListener("click", function(e){
     var v = parseFloat($("accinput-"+key).value);
     if(isNaN(v) || v<0){ toast("دخّل مبلغ صح", true); return; }
     accountsState()[key] = v; save(state);
-    toast("تم حفظ رأس المال");
+    toast(key==="cash" ? "تم حفظ النقدية" : "تم حفظ رأس المال");
     renderAll();
   }
 });
