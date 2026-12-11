@@ -483,7 +483,7 @@ var SEED_INSTA_CODES = {"01026410162":1,"01155790602":2,"01146833558":3};
 var INSTA_BASE_TS = Date.parse("2026-12-11T06:40:00+02:00");
 /* Deferred customers imported from the دفتر الأواجل screenshots: [name, total owed, paid] */
 var SEED_CUSTOMERS = [
-  ["احمد انابيب",330000,195000],["احمد امبابي",67185,0],["احمد ابو عيشه",158000,138000],
+  ["احمد انابيب",330000,195000],["احمد امبابي",67185,0],["احمد ابو عيشه",158000,158000],
   ["عبد الله الشريف",20000,0],["حسني",113805,102000],["المستشار",27233,17421],
   ["ابو رحمه",43000,33440],["ام محمد موبايل 1",8960,0],["أبو وعد",9330,500],
   ["ام محمد موبايل 20",8340,0],["عمرو محمد",8045,0],["احمد جوز فاطمه",72200,64500],
@@ -497,12 +497,14 @@ var SEED_CUSTOMERS = [
   ["نوال",5825,5370],["عزت",1346,900],["محمود الازهري",30200,30000],
   ["احمد جاد",145,0],["ابو رامي 2 قسط",7100,7050],["احمد حسونه",50000,50000]
 ];
-/* People the shop itself owes money to (رصيد ليهم عند المحل): [name, amount owed to them].
+/* People the shop itself owes money to (رصيد ليهم عند المحل): [name, amount owed to them, paid back].
    They live in the same customers list with creditor:true — total = the amount owed TO them,
    paid = what the shop has already paid them back, remaining = total - paid.
-   They are subtracted from the أواجل in تقفيل الحسابات (الصافي). */
+   They are subtracted from the أواجل in تقفيل الحسابات (الصافي).
+   سهير took her full 3,040 back (2026-12-11), so she seeds settled (paid = total,
+   remaining 0, shown as اتسدد بالكامل) and only محمود فاروق's 10,000 remains owed. */
 var SEED_CREDITORS = [
-  ["سهير",3040],["محمود فاروق",10000]
+  ["سهير",3040,3040],["محمود فاروق",10000,0]
 ];
 /* Inventory imported from the old app: [name, quantity, purchase cost]. No selling price was
    provided for these items, so price stays 0 (unset) until Ahmed sets it himself. */
@@ -553,11 +555,12 @@ function seed(){
   SEED_INSTA.forEach(function(n){ wallets.push({id:uid()+n+"i", number:n, provider:"InstaPay", kind:"instapay", balance:SEED_INSTA_BALANCES[n]||0, code:SEED_INSTA_CODES[n]||null}); });
   return { wallets:wallets,
     inventory: SEED_INVENTORY.map(function(it, i){ return { id:"seedi"+(i+1), name:it[0], price:0, cost:it[2], qty:it[1] }; }),
-    sales:[], closings:[], services:{ fawry:{balance:2395,set:true}, opay:{balance:644,set:true} }, accounts:{ capital:519457, cash:30000, myFawry:970 }, fbLastSync:0,
+    /* النقدية 46960 = 30000 (yawmia closing) + 20000 from احمد ابو عيشه − 3040 paid to سهير, both cash (2026-12-11). */
+    sales:[], closings:[], services:{ fawry:{balance:2395,set:true}, opay:{balance:644,set:true} }, accounts:{ capital:519457, cash:46960, myFawry:970 }, fbLastSync:0,
     instaBaseTs: INSTA_BASE_TS, instaApplied: {},
     customers: SEED_CUSTOMERS.map(function(c, i){ return { id:"seedc"+(i+1), name:c[0], total:c[1], paid:c[2] }; })
-      .concat(SEED_CREDITORS.map(function(c, i){ return { id:"seedcr"+(i+1), name:c[0], total:c[1], paid:0, creditor:true }; })),
-    seeds:{ deferredV1:true, deferredV2:true, inventoryV1:true, yawmiaV1:true, instaYawmiaV1:true, creditorsV1:true, myFawryV1:true } };
+      .concat(SEED_CREDITORS.map(function(c, i){ return { id:"seedcr"+(i+1), name:c[0], total:c[1], paid:c[2]||0, creditor:true }; })),
+    seeds:{ deferredV1:true, deferredV2:true, inventoryV1:true, yawmiaV1:true, instaYawmiaV1:true, creditorsV1:true, myFawryV1:true, settleAbuEishaV1:true, settleSoheirV1:true, settleCashDrawerV1:true } };
 }
 function load(){
   try{
@@ -571,6 +574,10 @@ function load(){
       if(typeof s.accounts.cash!=="number") s.accounts.cash = 0;
       if(typeof s.accounts.myFawry!=="number") s.accounts.myFawry = 0;
       if(!Array.isArray(s.customers)) s.customers = [];
+      // Drop empty/junk entries (null, non-objects) — they carry no money and
+      // would break the أواجل screens. Every real customer object is kept
+      // exactly as saved. (Same guard the sales list already has below.)
+      s.customers = s.customers.filter(function(c){ return !!c && typeof c==="object" && !Array.isArray(c); });
       s.customers.forEach(function(c){
         if(typeof c.total!=="number") c.total = Number(c.total)||0;
         if(typeof c.paid!=="number") c.paid = Number(c.paid)||0;
@@ -609,17 +616,58 @@ function load(){
         SEED_CREDITORS.forEach(function(c, i){
           var sid = "seedcr"+(i+1);
           var exists = s.customers.some(function(x){ return x.id===sid; });
-          if(!exists) s.customers.push({ id:sid, name:c[0], total:c[1], paid:0, creditor:true });
+          if(!exists) s.customers.push({ id:sid, name:c[0], total:c[1], paid:c[2]||0, creditor:true });
         });
         s.seeds.creditorsV1 = true;
         try{ localStorage.setItem(LS_KEY, JSON.stringify(s)); }catch(e){}
       }
+      // Migration (once, 2026-12-11): احمد ابو عيشه paid the last 20,000 he owed
+      // (total 158,000, paid was 138,000) → paid becomes 158,000, remaining 0,
+      // shown as خالص. Keyed on name + exact amounts, so it only touches that
+      // one record: if Ahmed already recorded the payment himself (paid is no
+      // longer 138,000) this is a no-op. Its own done-flag means a future new
+      // entry with the same name/amounts is never auto-settled. Isolated in
+      // its own try/catch so a failure can never wipe the saved data.
+      try{
+        if(!s.seeds.settleAbuEishaV1){
+          if(Array.isArray(s.customers)){
+            s.customers.forEach(function(c){
+              if(!c || typeof c!=="object" || Array.isArray(c)) return;
+              if(c.creditor) return;
+              if(c.name==="احمد ابو عيشه" && Number(c.total)===158000 && Number(c.paid)===138000) c.paid = 158000;
+            });
+          }
+          s.seeds.settleAbuEishaV1 = true;
+          try{ localStorage.setItem(LS_KEY, JSON.stringify(s)); }catch(e){}
+        }
+      }catch(e){}
+      // Migration (once, 2026-12-11): سهير took back the full 3,040 the shop
+      // owed her → paid becomes 3,040, remaining 0, shown as اتسدد بالكامل,
+      // and the shop-owes total («ليه عند المحل») drops to محمود فاروق's
+      // 10,000 only. Keyed on name + amount (creditor, total 3,040): if the
+      // payment was already recorded (paid already 3,040) this is a no-op.
+      // Its own done-flag means a future new entry for سهير of 3,040 is never
+      // auto-settled. Isolated in its own try/catch so a failure can never
+      // wipe the saved data.
+      try{
+        if(!s.seeds.settleSoheirV1){
+          if(Array.isArray(s.customers)){
+            s.customers.forEach(function(c){
+              if(!c || typeof c!=="object" || Array.isArray(c)) return;
+              if(!c.creditor) return;
+              if(c.name==="سهير" && Number(c.total)===3040 && Number(c.paid)<3040) c.paid = 3040;
+            });
+          }
+          s.seeds.settleSoheirV1 = true;
+          try{ localStorage.setItem(LS_KEY, JSON.stringify(s)); }catch(e){}
+        }
+      }catch(e){}
       // Migration: add the inventory imported from the old app once, keeping any
       // items the user already added himself (and all recorded sales) untouched.
       if(!s.seeds.inventoryV1){
         SEED_INVENTORY.forEach(function(it, i){
           var sid = "seedi"+(i+1);
-          var exists = s.inventory.some(function(x){ return x.id===sid; });
+          var exists = s.inventory.some(function(x){ return !!x && typeof x==="object" && x.id===sid; });
           if(!exists) s.inventory.push({ id:sid, name:it[0], price:0, cost:it[2], qty:it[1] });
         });
         s.seeds.inventoryV1 = true;
@@ -641,6 +689,26 @@ function load(){
         s.seeds.yawmiaV1 = true;
         try{ localStorage.setItem(LS_KEY, JSON.stringify(s)); }catch(e){}
       }
+      // Migration (once, 2026-12-11): both settlements above were cash
+      // («فلوس») — احمد ابو عيشه's 20,000 came into the drawer and سهير's
+      // 3,040 went out of it — so النقدية (cash in drawer) moves by
+      // +20,000 − 3,040 = +16,960 exactly once (e.g. 30,000 → 46,960).
+      // Applied only if النقدية is currently set (greater than 0); if it is
+      // unset/0 it is left exactly as it is. Its own done-flag is set either
+      // way, so a value Ahmed sets later (already counting this cash) never
+      // gets the +16,960 added on top. Runs after the yawmiaV1 seeding above
+      // so a phone that only now receives the 30,000 closing figure still
+      // ends at 46,960. Isolated in its own try/catch so a failure can never
+      // wipe the saved data.
+      try{
+        if(!s.seeds.settleCashDrawerV1){
+          if(s.accounts && typeof s.accounts==="object" && Number(s.accounts.cash)>0){
+            s.accounts.cash = Math.round((Number(s.accounts.cash) + 16960)*100)/100;
+          }
+          s.seeds.settleCashDrawerV1 = true;
+          try{ localStorage.setItem(LS_KEY, JSON.stringify(s)); }catch(e){}
+        }
+      }catch(e){}
       // Migration (once): seed the three InstaPay balances from the yawmia day
       // closing (2699 + 7800 + 700 = 11199), only where the balance is still
       // zero or unset, so a balance Ahmed set himself is never overwritten.
