@@ -1,0 +1,636 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="theme-color" content="#0b1220">
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="dark" />
+
+<title>محل القدس — إدارة المحل</title>
+<style>
+  :root{
+    --bg:#0b1220; --bg2:#0f1a2e; --card:#152238; --card2:#1a2c47; --line:#24365a;
+    --text:#eef2f7; --muted:#9db0c9; --gold:#e3b341; --gold2:#c9962e; --gold-soft:#2a2413;
+    --green:#22c55e; --red:#f87171; --blue:#38bdf8;
+    --bottom-padding:0px;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{
+    background:var(--bg); color:var(--text);
+    font-family:"Segoe UI", Tahoma, Arial, sans-serif;
+    padding-bottom:calc(92px + max(env(safe-area-inset-bottom,0px), var(--bottom-padding,0px)));
+    -webkit-tap-highlight-color:transparent;
+  }
+  button,[role="button"],select,input,textarea{min-height:44px;font-family:inherit;font-size:16px}
+  .wrap{max-width:760px;margin:0 auto;padding:14px 14px 8px}
+  h1{font-size:22px;margin:2px 0 2px;color:var(--gold);text-align:center}
+  .sub{text-align:center;color:var(--muted);font-size:13px;margin:0 0 14px}
+  h2{font-size:18px;margin:18px 0 10px;color:var(--text)}
+  h3{font-size:15px;margin:0 0 8px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px}
+  label{display:block;font-size:13px;color:var(--muted);margin:10px 0 5px}
+  label:first-child{margin-top:0}
+  input,select,textarea{
+    width:100%;background:var(--bg2);border:1px solid var(--line);border-radius:10px;
+    color:var(--text);padding:10px 12px;outline:none;
+  }
+  input:focus,select:focus{border-color:var(--gold)}
+  select option{background:var(--bg2)}
+  .btn{
+    display:inline-flex;align-items:center;justify-content:center;gap:8px;
+    background:var(--gold);color:#1a1405;border:none;border-radius:12px;
+    padding:11px 18px;font-weight:700;cursor:pointer;width:100%;margin-top:14px;font-size:17px;
+  }
+  .btn:active{background:var(--gold2)}
+  .btn.secondary{background:transparent;color:var(--gold);border:1.5px solid var(--gold)}
+  .btn.danger{background:transparent;color:var(--red);border:1.5px solid #7f2d2d}
+  .btn.small{width:auto;margin-top:0;padding:7px 14px;font-size:14px;min-height:38px}
+  .seg{display:flex;background:var(--bg2);border:1px solid var(--line);border-radius:12px;padding:4px;gap:4px}
+  .seg button{
+    flex:1;background:transparent;border:none;color:var(--muted);border-radius:9px;cursor:pointer;
+    font-weight:700;padding:9px 4px;min-height:42px;
+  }
+  .seg button.active{background:var(--gold);color:#1a1405}
+  .tabs{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px;scrollbar-width:none}
+  .tabs::-webkit-scrollbar{display:none}
+  .tabs button{
+    flex:1;white-space:nowrap;background:var(--card);border:1px solid var(--line);color:var(--muted);
+    border-radius:11px;padding:10px 12px;cursor:pointer;font-weight:700;min-height:44px;
+  }
+  .tabs button.active{background:var(--gold);color:#1a1405;border-color:var(--gold)}
+  .balance-banner{
+    background:linear-gradient(135deg,#3a2f0e,#241d07);border:1.5px solid var(--gold);
+    border-radius:14px;padding:14px;text-align:center;margin-bottom:12px;
+  }
+  .balance-banner .lbl{color:#f3d27a;font-size:13px}
+  .balance-banner .num{font-size:30px;font-weight:800;color:var(--gold);direction:ltr;unicode-bidi:embed}
+  .balance-banner .who{color:var(--text);font-size:14px;margin-top:2px}
+  .money{direction:ltr;unicode-bidi:embed;font-weight:700}
+  .row{display:flex;gap:10px}
+  .row>*{flex:1}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .stat{background:var(--bg2);border:1px solid var(--line);border-radius:11px;padding:10px;text-align:center}
+  .stat .v{font-size:19px;font-weight:800;color:var(--gold)}
+  .stat .k{font-size:12px;color:var(--muted);margin-top:2px}
+  .item-row{display:flex;align-items:center;gap:10px;padding:11px 0;border-bottom:1px solid var(--line)}
+  .item-row:last-child{border-bottom:none}
+  .item-row .grow{flex:1;min-width:0}
+  .item-row .name{font-weight:700;font-size:15px;overflow-wrap:anywhere}
+  .item-row .meta{color:var(--muted);font-size:12.5px;margin-top:2px}
+  .badge{display:inline-block;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:700}
+  .badge.voda{background:#3b1220;color:#fb7185}
+  .badge.etis{background:#0d2b1d;color:#4ade80}
+  .badge.we{background:#2b1055;color:#c4b5fd}
+  .badge.other{background:#26324a;color:var(--muted)}
+  .badge.in{background:#0d2b1d;color:#4ade80}
+  .badge.out{background:#3b1220;color:#fb7185}
+  .empty{color:var(--muted);text-align:center;padding:22px 10px;font-size:14px;line-height:1.9}
+  .toast{
+    position:fixed;left:50%;transform:translateX(-50%) translateY(20px);opacity:0;pointer-events:none;
+    bottom:calc(96px + max(env(safe-area-inset-bottom,0px), var(--bottom-padding,0px)));
+    background:#14532d;color:#dcfce7;border:1px solid #22c55e;padding:11px 20px;border-radius:12px;
+    font-weight:700;font-size:15px;z-index:60;transition:.25s;max-width:92vw;text-align:center;
+  }
+  .toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+  .toast.err{background:#450a0a;border-color:#ef4444;color:#fecaca}
+  nav.bottom{
+    position:fixed;bottom:0;left:0;right:0;z-index:50;background:#0d1626;border-top:1px solid var(--line);
+    padding-bottom:max(env(safe-area-inset-bottom,0px), var(--bottom-padding,0px));
+  }
+  nav.bottom .inner{max-width:760px;margin:0 auto;display:flex}
+  nav.bottom button{
+    flex:1;background:transparent;border:none;color:var(--muted);cursor:pointer;
+    padding:9px 2px 7px;font-size:12px;font-weight:700;min-height:58px;line-height:1.5;
+  }
+  nav.bottom button .ic{display:block;font-size:20px;line-height:1.2}
+  nav.bottom button.active{color:var(--gold)}
+  .screen{display:none}
+  .screen.active{display:block}
+  .subscreen{display:none}
+  .subscreen.active{display:block}
+  .note{background:var(--gold-soft);border:1px solid #57451a;color:#f3d27a;border-radius:11px;padding:10px 12px;font-size:13.5px;line-height:1.8;margin-bottom:12px}
+  .sale-row{padding:11px 0;border-bottom:1px solid var(--line)}
+  .sale-row:last-child{border-bottom:none}
+  .sale-row .top{display:flex;justify-content:space-between;gap:8px;align-items:flex-start}
+  .sale-row .amt{font-size:13px;color:var(--muted);margin-top:4px;line-height:1.8}
+  .sale-row .amt b{color:var(--text)}
+  .del{background:transparent;border:1px solid #7f2d2d;color:var(--red);border-radius:9px;padding:5px 11px;cursor:pointer;font-size:13px;min-height:36px}
+  .editb{background:transparent;border:1px solid var(--line);color:var(--gold);border-radius:9px;padding:5px 11px;cursor:pointer;font-size:13px;min-height:36px}
+  .hidden{display:none !important}
+  .search{margin-bottom:10px}
+  .totals{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-bottom:12px}
+  @media (max-width:420px){ .totals{grid-template-columns:1fr 1fr} }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>محل القدس</h1>
+  <p class="sub">إدارة المحل — بيع • مخزن • محافظ</p>
+
+  <!-- ===== SELL ===== -->
+  <section id="scr-sell" class="screen active">
+    <div class="tabs" id="sellTabs">
+      <button data-tab="acc" class="active">اكسسوار</button>
+      <button data-tab="cash">كاش</button>
+      <button data-tab="balance">رصيد</button>
+      <button data-tab="instapay">انستاباي</button>
+    </div>
+
+    <!-- Accessories -->
+    <div id="tab-acc" class="subscreen active">
+      <div class="card">
+        <label>الصنف</label>
+        <select id="accItem"></select>
+        <div class="row">
+          <div><label>السعر (ج.م)</label><input id="accPrice" type="number" inputmode="decimal" min="0" step="any" placeholder="0"></div>
+          <div><label>الكمية</label><input id="accQty" type="number" inputmode="numeric" min="1" step="1" value="1"></div>
+        </div>
+        <div id="accStock" class="meta" style="color:var(--muted);font-size:13px;margin-top:8px"></div>
+        <button class="btn" id="accSellBtn">بيع</button>
+      </div>
+    </div>
+
+    <!-- Cash -->
+    <div id="tab-cash" class="subscreen">
+      <div class="balance-banner" id="cashBanner"></div>
+      <div class="card">
+        <label>رقم المحفظة</label>
+        <select id="cashWallet"></select>
+        <label>نوع الخدمة</label>
+        <div class="seg" id="cashService">
+          <button data-svc="withdraw" class="active">سحب</button>
+          <button data-svc="deposit">إيداع</button>
+        </div>
+        <div class="row">
+          <div><label>المبلغ المحوّل (ج.م)</label><input id="cashAmount" type="number" inputmode="decimal" min="0" step="any" placeholder="0"></div>
+          <div><label>التكلفة / الرسوم (ج.م)</label><input id="cashCost" type="number" inputmode="decimal" min="0" step="any" placeholder="0"></div>
+        </div>
+        <button class="btn" id="cashBtn">سحب / إيداع</button>
+      </div>
+      <h2>ملخص اليوم لكل محفظة</h2>
+      <div id="cashDaily"></div>
+    </div>
+
+    <!-- Balance top-up -->
+    <div id="tab-balance" class="subscreen">
+      <div class="card">
+        <label>الوصف</label>
+        <input id="balDesc" type="text" placeholder="مثال: شحن كارت فودافون ١٠٠">
+        <div class="row">
+          <div><label>السعر (ج.م)</label><input id="balPrice" type="number" inputmode="decimal" min="0" step="any" placeholder="0"></div>
+          <div><label>التكلفة (ج.م)</label><input id="balCost" type="number" inputmode="decimal" min="0" step="any" placeholder="0"></div>
+        </div>
+        <button class="btn" id="balBtn">شحن</button>
+      </div>
+    </div>
+
+    <!-- InstaPay -->
+    <div id="tab-instapay" class="subscreen">
+      <div class="balance-banner" id="instaBanner"></div>
+      <div class="card">
+        <label>رقم انستاباي</label>
+        <select id="instaWallet"></select>
+        <label>نوع الخدمة</label>
+        <div class="seg" id="instaService">
+          <button data-svc="withdraw" class="active">سحب</button>
+          <button data-svc="deposit">إيداع</button>
+        </div>
+        <div class="row">
+          <div><label>المبلغ المحوّل (ج.م)</label><input id="instaAmount" type="number" inputmode="decimal" min="0" step="any" placeholder="0"></div>
+          <div><label>التكلفة / الرسوم (ج.م)</label><input id="instaCost" type="number" inputmode="decimal" min="0" step="any" placeholder="0"></div>
+        </div>
+        <button class="btn" id="instaBtn">سحب / إيداع</button>
+      </div>
+      <h2>ملخص اليوم — انستاباي</h2>
+      <div id="instaDaily"></div>
+    </div>
+  </section>
+
+  <!-- ===== SALES ===== -->
+  <section id="scr-sales" class="screen">
+    <div class="card">
+      <label>اليوم</label>
+      <input id="salesDate" type="date">
+    </div>
+    <div class="totals" id="salesTotals"></div>
+    <div class="card" id="salesList"></div>
+  </section>
+
+  <!-- ===== ADD TO INVENTORY ===== -->
+  <section id="scr-add" class="screen">
+    <div class="card">
+      <h3 id="addTitle">إضافة صنف جديد</h3>
+      <label>اسم الصنف</label>
+      <input id="invName" type="text" placeholder="اسم الصنف">
+      <div class="row">
+        <div><label>سعر البيع (ج.م)</label><input id="invPrice" type="number" inputmode="decimal" min="0" step="any" placeholder="0"></div>
+        <div><label>التكلفة (ج.م)</label><input id="invCost" type="number" inputmode="decimal" min="0" step="any" placeholder="0"></div>
+      </div>
+      <label>الكمية</label>
+      <input id="invQty" type="number" inputmode="numeric" min="0" step="1" placeholder="0">
+      <button class="btn" id="invSaveBtn">حفظ في المخزن</button>
+      <button class="btn secondary hidden" id="invCancelBtn">إلغاء التعديل</button>
+    </div>
+  </section>
+
+  <!-- ===== INVENTORY ===== -->
+  <section id="scr-inventory" class="screen">
+    <input class="search" id="invSearch" type="search" placeholder="ابحث عن صنف…">
+    <div class="card" id="invList"></div>
+  </section>
+
+  <!-- ===== WALLETS ===== -->
+  <section id="scr-wallets" class="screen">
+    <div class="note">أرصدة انستاباي بادئة من صفر — حدّد الرصيد الافتتاحي لكل رقم من زرار «تعديل الرصيد» تحت.</div>
+    <h2>محافظ الكاش</h2>
+    <div class="card" id="walletList"></div>
+    <h2>حسابات انستاباي</h2>
+    <div class="card" id="instaList"></div>
+    <div class="card">
+      <h3>إضافة رقم جديد</h3>
+      <label>النوع</label>
+      <div class="seg" id="newKind">
+        <button data-kind="wallet" class="active">محفظة كاش</button>
+        <button data-kind="instapay">انستاباي</button>
+      </div>
+      <label>الشركة</label>
+      <select id="newProvider">
+        <option value="Vodafone">فودافون</option>
+        <option value="Etisalat">اتصالات</option>
+        <option value="WE">WE</option>
+        <option value="Orange">أورانج</option>
+        <option value="InstaPay">انستاباي</option>
+      </select>
+      <label>الرقم</label>
+      <input id="newNumber" type="tel" inputmode="numeric" placeholder="01xxxxxxxxx">
+      <label>الرصيد الافتتاحي (ج.م)</label>
+      <input id="newBalance" type="number" inputmode="decimal" min="0" step="any" placeholder="0">
+      <button class="btn" id="newWalletBtn">إضافة الرقم</button>
+    </div>
+  </section>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<nav class="bottom">
+  <div class="inner" id="bottomNav">
+    <button data-scr="sell" class="active"><span class="ic">🛒</span>بيع</button>
+    <button data-scr="sales"><span class="ic">📋</span>المبيعات</button>
+    <button data-scr="add"><span class="ic">➕</span>اضف الى المخزن</button>
+    <button data-scr="inventory"><span class="ic">📦</span>المخزن</button>
+    <button data-scr="wallets"><span class="ic">👛</span>المحافظ</button>
+  </div>
+</nav>
+
+<script>
+(function(){
+"use strict";
+var LS_KEY = "quds_phone_store_github_v1";
+
+var SEED_WALLETS = [
+  ["Vodafone","01060531005",0],["Vodafone","01080324459",0],["Vodafone","01021311896",2000],
+  ["Vodafone","01026410162",383],["Vodafone","01090413713",539],["Vodafone","01032371035",361.5],
+  ["Vodafone","01035619679",2907],["Etisalat","01115131068",0],["Etisalat","01111244956",4458],
+  ["Etisalat","01153248711",3965.12],["Vodafone","01028919290",5072.5],["Etisalat","01146833558",1378],
+  ["Vodafone","01093835424",1039.7],["Vodafone","01021242285",247],["Etisalat","01127006167",500],
+  ["Vodafone","01069292510",1433.81],["Etisalat","01156114314",26939.69],["Vodafone","01069292506",56302],
+  ["Etisalat","01156114817",0],["WE","01557255719",805.93],["Etisalat","01155790602",19]
+];
+var SEED_INSTA = ["01026410162","01155790602","01146833558"];
+
+function uid(){ return Date.now().toString(36) + Math.random().toString(36).slice(2,8); }
+function todayKey(d){ d = d||new Date(); var m=("0"+(d.getMonth()+1)).slice(-2), day=("0"+d.getDate()).slice(-2); return d.getFullYear()+"-"+m+"-"+day; }
+function fmt(n){ n = Number(n)||0; return (Math.round(n*100)/100).toLocaleString("en-US",{minimumFractionDigits:0,maximumFractionDigits:2}); }
+
+function seed(){
+  var wallets = [];
+  SEED_WALLETS.forEach(function(w){ wallets.push({id:uid()+w[1], number:w[1], provider:w[0], kind:"wallet", balance:w[2]}); });
+  SEED_INSTA.forEach(function(n){ wallets.push({id:uid()+n+"i", number:n, provider:"InstaPay", kind:"instapay", balance:0}); });
+  return { wallets:wallets, inventory:[], sales:[] };
+}
+function load(){
+  try{
+    var raw = localStorage.getItem(LS_KEY);
+    if(raw){ var s = JSON.parse(raw); if(s && s.wallets && s.inventory && s.sales) return s; }
+  }catch(e){}
+  var s = seed(); save(s); return s;
+}
+function save(s){ try{ localStorage.setItem(LS_KEY, JSON.stringify(s)); }catch(e){} }
+
+var state = load();
+var editingItemId = null;
+var cashSvc = "withdraw", instaSvc = "withdraw", newKindVal = "wallet";
+
+function $(id){ return document.getElementById(id); }
+function toast(msg, err){
+  var t = $("toast"); t.textContent = msg; t.className = "toast show" + (err ? " err" : "");
+  clearTimeout(t._h); t._h = setTimeout(function(){ t.className = "toast"; }, 2600);
+}
+function providerName(p){ return {"Vodafone":"فودافون","Etisalat":"اتصالات","WE":"WE","Orange":"أورانج","InstaPay":"انستاباي"}[p] || p; }
+function providerClass(p){ return {"Vodafone":"voda","Etisalat":"etis","WE":"we"}[p] || "other"; }
+function findWallet(id){ for(var i=0;i<state.wallets.length;i++) if(state.wallets[i].id===id) return state.wallets[i]; return null; }
+function esc(s){ return String(s==null?"":s).replace(/[&<>"']/g, function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]; }); }
+
+/* ---------- Navigation ---------- */
+function showScreen(name){
+  var screens = document.querySelectorAll(".screen");
+  for(var i=0;i<screens.length;i++) screens[i].classList.toggle("active", screens[i].id === "scr-"+name);
+  var btns = $("bottomNav").querySelectorAll("button");
+  for(var j=0;j<btns.length;j++) btns[j].classList.toggle("active", btns[j].getAttribute("data-scr")===name);
+  window.scrollTo(0,0);
+  renderAll();
+}
+$("bottomNav").addEventListener("click", function(e){
+  var b = e.target.closest("button"); if(!b) return;
+  showScreen(b.getAttribute("data-scr"));
+});
+$("sellTabs").addEventListener("click", function(e){
+  var b = e.target.closest("button"); if(!b) return;
+  var tab = b.getAttribute("data-tab");
+  var btns = $("sellTabs").querySelectorAll("button");
+  for(var i=0;i<btns.length;i++) btns[i].classList.toggle("active", btns[i]===b);
+  ["acc","cash","balance","instapay"].forEach(function(t){ $("tab-"+t).classList.toggle("active", t===tab); });
+  renderAll();
+});
+function segWire(id, cb){
+  $(id).addEventListener("click", function(e){
+    var b = e.target.closest("button"); if(!b) return;
+    var btns = $(id).querySelectorAll("button");
+    for(var i=0;i<btns.length;i++) btns[i].classList.remove("active");
+    b.classList.add("active"); cb(b);
+  });
+}
+segWire("cashService", function(b){ cashSvc = b.getAttribute("data-svc"); });
+segWire("instaService", function(b){ instaSvc = b.getAttribute("data-svc"); });
+segWire("newKind", function(b){ newKindVal = b.getAttribute("data-kind"); if(newKindVal==="instapay") $("newProvider").value = "InstaPay"; });
+
+/* ---------- Sell: accessories ---------- */
+function renderAcc(){
+  var sel = $("accItem");
+  var cur = sel.value;
+  if(!state.inventory.length){
+    sel.innerHTML = '<option value="">المخزن فاضي — ضيف أصناف من «اضف الى المخزن»</option>';
+    $("accStock").textContent = ""; $("accPrice").value = ""; return;
+  }
+  sel.innerHTML = state.inventory.map(function(it){
+    return '<option value="'+it.id+'">'+esc(it.name)+' — متاح: '+it.qty+'</option>';
+  }).join("");
+  if(cur && state.inventory.some(function(i){return i.id===cur;})) sel.value = cur;
+  syncAccPrice();
+}
+function syncAccPrice(){
+  var it = state.inventory.filter(function(i){return i.id===$("accItem").value;})[0];
+  if(it){ $("accPrice").value = it.price; $("accStock").textContent = "المتاح في المخزن: " + it.qty + " — تكلفة القطعة: " + fmt(it.cost) + " ج.م"; }
+  else { $("accStock").textContent = ""; }
+}
+$("accItem").addEventListener("change", syncAccPrice);
+$("accSellBtn").addEventListener("click", function(){
+  var it = state.inventory.filter(function(i){return i.id===$("accItem").value;})[0];
+  if(!it){ toast("المخزن فاضي، ضيف صنف الأول", true); return; }
+  var price = parseFloat($("accPrice").value), qty = parseInt($("accQty").value,10);
+  if(!(price>=0) || !(qty>0)){ toast("دخّل سعر وكمية صح", true); return; }
+  if(qty > it.qty){ toast("الكمية أكبر من المتاح في المخزن ("+it.qty+")", true); return; }
+  it.qty -= qty;
+  state.sales.push({ id:uid(), date:todayKey(), ts:Date.now(), type:"accessory",
+    itemId:it.id, itemName:it.name, qty:qty, price:price, total:price*qty, profit:(price-(Number(it.cost)||0))*qty });
+  save(state); $("accQty").value = 1; toast("تم بيع " + it.name + " × " + qty); renderAll();
+});
+
+/* ---------- Sell: cash / instapay ---------- */
+function walletOptions(kind){
+  return state.wallets.filter(function(w){return w.kind===kind;}).map(function(w){
+    return '<option value="'+w.id+'">'+esc(w.number)+' — '+esc(providerName(w.provider))+' — الرصيد: '+fmt(w.balance)+' ج.م</option>';
+  }).join("");
+}
+function renderBanner(bannerId, selectId, label){
+  var w = findWallet($(selectId).value);
+  if(!w){ $(bannerId).innerHTML = '<div class="lbl">لا توجد أرقام مسجلة</div>'; return; }
+  $(bannerId).innerHTML = '<div class="lbl">الرصيد الحالي — '+label+'</div>' +
+    '<div class="num">'+fmt(w.balance)+' ج.م</div>' +
+    '<div class="who"><span class="money">'+esc(w.number)+'</span> • '+esc(providerName(w.provider))+'</div>';
+}
+function renderDaily(containerId, kind){
+  var t = todayKey();
+  var list = state.wallets.filter(function(w){return w.kind===kind;});
+  if(!list.length){ $(containerId).innerHTML = '<div class="card"><div class="empty">لا توجد أرقام مسجلة</div></div>'; return; }
+  $(containerId).innerHTML = '<div class="card">' + list.map(function(w){
+    var inn=0, out=0, cnt=0;
+    state.sales.forEach(function(s){
+      if(s.walletId===w.id && s.date===t){
+        cnt++; if(s.service==="withdraw") inn += Number(s.amount)||0; else out += Number(s.amount)||0;
+      }
+    });
+    return '<div class="item-row"><div class="grow"><div class="name"><span class="money">'+esc(w.number)+'</span> ' +
+      '<span class="badge '+providerClass(w.provider)+'">'+esc(providerName(w.provider))+'</span></div>' +
+      '<div class="meta">دخل النهاردة (سحب): '+fmt(inn)+' ج.م • طلع النهاردة (إيداع): '+fmt(out)+' ج.م • عمليات النهاردة: '+cnt+'</div></div>' +
+      '<div style="text-align:left"><div class="meta">الرصيد الحالي</div><div class="money" style="color:var(--gold);font-size:17px">'+fmt(w.balance)+' ج.م</div></div></div>';
+  }).join("") + '</div>';
+}
+function renderCash(){
+  var sel = $("cashWallet"); var cur = sel.value;
+  sel.innerHTML = walletOptions("wallet");
+  if(cur && findWallet(cur)) sel.value = cur;
+  renderBanner("cashBanner","cashWallet","محفظة الكاش");
+  renderDaily("cashDaily","wallet");
+}
+function renderInsta(){
+  var sel = $("instaWallet"); var cur = sel.value;
+  sel.innerHTML = walletOptions("instapay");
+  if(cur && findWallet(cur)) sel.value = cur;
+  renderBanner("instaBanner","instaWallet","انستاباي");
+  renderDaily("instaDaily","instapay");
+}
+$("cashWallet").addEventListener("change", function(){ renderBanner("cashBanner","cashWallet","محفظة الكاش"); });
+$("instaWallet").addEventListener("change", function(){ renderBanner("instaBanner","instaWallet","انستاباي"); });
+
+function doTransfer(kind, svc, selectId, amountId, costId){
+  var w = findWallet($(selectId).value);
+  if(!w){ toast("اختار رقم الأول", true); return; }
+  var amount = parseFloat($(amountId).value), cost = parseFloat($(costId).value) || 0;
+  if(!(amount>0)){ toast("دخّل المبلغ المحوّل", true); return; }
+  if(svc === "deposit") w.balance -= amount; else w.balance += amount;
+  state.sales.push({ id:uid(), date:todayKey(), ts:Date.now(), type:kind,
+    walletId:w.id, number:w.number, provider:w.provider, service:svc, amount:amount, cost:cost, profit:cost });
+  save(state);
+  $(amountId).value = ""; $(costId).value = "";
+  toast((svc==="deposit" ? "تم تسجيل إيداع " : "تم تسجيل سحب ") + fmt(amount) + " ج.م — الرصيد الجديد: " + fmt(w.balance) + " ج.م");
+  renderAll();
+}
+$("cashBtn").addEventListener("click", function(){ doTransfer("cash", cashSvc, "cashWallet", "cashAmount", "cashCost"); });
+$("instaBtn").addEventListener("click", function(){ doTransfer("instapay", instaSvc, "instaWallet", "instaAmount", "instaCost"); });
+
+/* ---------- Sell: balance top-up ---------- */
+$("balBtn").addEventListener("click", function(){
+  var desc = $("balDesc").value.trim();
+  var price = parseFloat($("balPrice").value), cost = parseFloat($("balCost").value) || 0;
+  if(!desc){ toast("اكتب وصف الشحن", true); return; }
+  if(!(price>0)){ toast("دخّل السعر", true); return; }
+  state.sales.push({ id:uid(), date:todayKey(), ts:Date.now(), type:"balance",
+    desc:desc, price:price, cost:cost, profit:price-cost });
+  save(state);
+  $("balDesc").value=""; $("balPrice").value=""; $("balCost").value="";
+  toast("تم تسجيل الشحن"); renderAll();
+});
+
+/* ---------- Inventory ---------- */
+$("invSaveBtn").addEventListener("click", function(){
+  var name = $("invName").value.trim();
+  var price = parseFloat($("invPrice").value), cost = parseFloat($("invCost").value) || 0, qty = parseInt($("invQty").value,10);
+  if(!name){ toast("اكتب اسم الصنف", true); return; }
+  if(!(price>=0)){ toast("دخّل سعر البيع", true); return; }
+  if(!(qty>=0)){ qty = 0; }
+  if(editingItemId){
+    var it = state.inventory.filter(function(i){return i.id===editingItemId;})[0];
+    if(it){ it.name=name; it.price=price; it.cost=cost; it.qty=qty; }
+    toast("تم تعديل الصنف");
+  } else {
+    state.inventory.push({ id:uid(), name:name, price:price, cost:cost, qty:qty });
+    toast("تمت إضافة الصنف للمخزن");
+  }
+  cancelEdit(); save(state); renderAll();
+});
+function cancelEdit(){
+  editingItemId = null;
+  $("invName").value=""; $("invPrice").value=""; $("invCost").value=""; $("invQty").value="";
+  $("addTitle").textContent = "إضافة صنف جديد"; $("invSaveBtn").textContent = "حفظ في المخزن";
+  $("invCancelBtn").classList.add("hidden");
+}
+$("invCancelBtn").addEventListener("click", cancelEdit);
+function editItem(id){
+  var it = state.inventory.filter(function(i){return i.id===id;})[0]; if(!it) return;
+  editingItemId = id;
+  $("invName").value = it.name; $("invPrice").value = it.price; $("invCost").value = it.cost; $("invQty").value = it.qty;
+  $("addTitle").textContent = "تعديل صنف"; $("invSaveBtn").textContent = "حفظ التعديل";
+  $("invCancelBtn").classList.remove("hidden");
+  showScreen("add");
+}
+function renderInventory(){
+  var q = ($("invSearch").value || "").trim();
+  var list = state.inventory.filter(function(it){ return !q || it.name.indexOf(q) !== -1; });
+  if(!state.inventory.length){ $("invList").innerHTML = '<div class="empty">المخزن فاضي.<br>ضيف أصنافك من شاشة «اضف الى المخزن».</div>'; return; }
+  if(!list.length){ $("invList").innerHTML = '<div class="empty">لا توجد نتائج للبحث</div>'; return; }
+  $("invList").innerHTML = list.map(function(it){
+    return '<div class="item-row"><div class="grow"><div class="name">'+esc(it.name)+'</div>' +
+      '<div class="meta">سعر البيع: '+fmt(it.price)+' ج.م • التكلفة: '+fmt(it.cost)+' ج.م</div></div>' +
+      '<div style="text-align:left"><div class="meta">المتاح</div><div style="font-weight:800;font-size:17px;color:'+(it.qty>0?'var(--gold)':'var(--red)')+'">'+it.qty+'</div></div>' +
+      '<button class="editb" data-edit="'+it.id+'">تعديل</button></div>';
+  }).join("");
+}
+$("invSearch").addEventListener("input", renderInventory);
+$("invList").addEventListener("click", function(e){
+  var b = e.target.closest("[data-edit]"); if(b) editItem(b.getAttribute("data-edit"));
+});
+
+/* ---------- Wallets screen ---------- */
+function walletRow(w, showKind){
+  return '<div class="item-row"><div class="grow"><div class="name"><span class="money">'+esc(w.number)+'</span> ' +
+    '<span class="badge '+providerClass(w.provider)+'">'+esc(providerName(w.provider))+'</span></div>' +
+    '<div class="meta">'+(showKind==="instapay" ? "حساب انستاباي" : "محفظة كاش")+'</div></div>' +
+    '<div style="text-align:left"><div class="meta">الرصيد</div><div class="money" style="color:var(--gold);font-size:17px">'+fmt(w.balance)+' ج.م</div></div>' +
+    '<button class="editb" data-bal="'+w.id+'">تعديل الرصيد</button></div>' +
+    '<div class="hidden" id="baledit-'+w.id+'" style="padding:0 0 12px"><div class="row">' +
+    '<input type="number" inputmode="decimal" step="any" id="balinput-'+w.id+'" value="'+w.balance+'">' +
+    '<button class="btn small" data-balsave="'+w.id+'" style="flex:0 0 auto">حفظ</button></div></div>';
+}
+function renderWallets(){
+  var ws = state.wallets.filter(function(w){return w.kind==="wallet";});
+  var is = state.wallets.filter(function(w){return w.kind==="instapay";});
+  $("walletList").innerHTML = ws.length ? ws.map(function(w){return walletRow(w,"wallet");}).join("") : '<div class="empty">لا توجد محافظ</div>';
+  $("instaList").innerHTML = is.length ? is.map(function(w){return walletRow(w,"instapay");}).join("") : '<div class="empty">لا توجد حسابات انستاباي</div>';
+}
+function walletsClick(e){
+  var eb = e.target.closest("[data-bal]");
+  if(eb){ var box = $("baledit-"+eb.getAttribute("data-bal")); if(box) box.classList.toggle("hidden"); return; }
+  var sb = e.target.closest("[data-balsave]");
+  if(sb){
+    var id = sb.getAttribute("data-balsave"); var w = findWallet(id); if(!w) return;
+    var v = parseFloat($("balinput-"+id).value);
+    if(isNaN(v)){ toast("دخّل رصيد صح", true); return; }
+    w.balance = v; save(state); toast("تم تحديث رصيد " + w.number); renderAll();
+  }
+}
+$("walletList").addEventListener("click", walletsClick);
+$("instaList").addEventListener("click", walletsClick);
+$("newWalletBtn").addEventListener("click", function(){
+  var num = $("newNumber").value.trim();
+  if(!num){ toast("اكتب الرقم", true); return; }
+  var dup = state.wallets.some(function(w){ return w.number===num && w.kind===newKindVal; });
+  if(dup){ toast("الرقم ده مسجل قبل كده بنفس النوع", true); return; }
+  var bal = parseFloat($("newBalance").value) || 0;
+  state.wallets.push({ id:uid(), number:num, provider:$("newProvider").value, kind:newKindVal, balance:bal });
+  save(state);
+  $("newNumber").value=""; $("newBalance").value="";
+  toast("تمت إضافة الرقم"); renderAll();
+});
+
+/* ---------- Sales report ---------- */
+function typeLabel(s){
+  if(s.type==="accessory") return "اكسسوار: " + (s.itemName||"");
+  if(s.type==="balance") return "شحن رصيد: " + (s.desc||"");
+  if(s.type==="cash") return "كاش";
+  if(s.type==="instapay") return "انستاباي";
+  return s.type;
+}
+function renderSales(){
+  var d = $("salesDate").value || todayKey();
+  var day = state.sales.filter(function(s){ return s.date===d; }).slice().sort(function(a,b){ return b.ts-a.ts; });
+  var totSales=0, totProfit=0;
+  day.forEach(function(s){
+    totProfit += Number(s.profit)||0;
+    if(s.type==="accessory") totSales += Number(s.total)||0;
+    else if(s.type==="balance") totSales += Number(s.price)||0;
+    else totSales += Number(s.amount)||0;
+  });
+  $("salesTotals").innerHTML =
+    '<div class="stat"><div class="v">'+day.length+'</div><div class="k">عمليات اليوم</div></div>' +
+    '<div class="stat"><div class="v">'+fmt(totSales)+'</div><div class="k">إجمالي المبيعات (ج.م)</div></div>' +
+    '<div class="stat"><div class="v">'+fmt(totProfit)+'</div><div class="k">ربح اليوم (ج.م)</div></div>';
+  if(!day.length){ $("salesList").innerHTML = '<div class="empty">لا توجد مبيعات في اليوم ده</div>'; return; }
+  $("salesList").innerHTML = day.map(function(s){
+    var head, lines;
+    if(s.type==="cash" || s.type==="instapay"){
+      head = '<span class="badge '+(s.service==="withdraw"?"in":"out")+'">'+(s.service==="withdraw"?"سحب":"إيداع")+'</span> ' + esc(typeLabel(s));
+      lines = 'رقم المحفظة: <b class="money">'+esc(s.number||"")+'</b> ('+esc(providerName(s.provider))+')<br>' +
+        'المبلغ المحوّل: <b>'+fmt(s.amount)+' ج.م</b> • المدفوع / الرسوم: <b>'+fmt(s.cost)+' ج.م</b> • الربح: <b>'+fmt(s.profit)+' ج.م</b>';
+    } else if(s.type==="accessory"){
+      head = esc(typeLabel(s));
+      lines = 'الكمية: <b>'+s.qty+'</b> • سعر القطعة: <b>'+fmt(s.price)+' ج.م</b><br>الإجمالي: <b>'+fmt(s.total)+' ج.م</b> • الربح: <b>'+fmt(s.profit)+' ج.م</b>';
+    } else {
+      head = esc(typeLabel(s));
+      lines = 'السعر: <b>'+fmt(s.price)+' ج.م</b> • التكلفة: <b>'+fmt(s.cost)+' ج.م</b> • الربح: <b>'+fmt(s.profit)+' ج.م</b>';
+    }
+    return '<div class="sale-row"><div class="top"><div style="font-weight:700">'+head+'</div>' +
+      '<button class="del" data-del="'+s.id+'">حذف</button></div><div class="amt">'+lines+'</div></div>';
+  }).join("");
+}
+$("salesDate").addEventListener("change", renderSales);
+$("salesList").addEventListener("click", function(e){
+  var b = e.target.closest("[data-del]"); if(!b) return;
+  var id = b.getAttribute("data-del");
+  var s = state.sales.filter(function(x){return x.id===id;})[0]; if(!s) return;
+  // Reverse balance/stock effects on delete
+  if((s.type==="cash" || s.type==="instapay") && s.walletId){
+    var w = findWallet(s.walletId);
+    if(w){ if(s.service==="deposit") w.balance += Number(s.amount)||0; else w.balance -= Number(s.amount)||0; }
+  }
+  if(s.type==="accessory" && s.itemId){
+    var it = state.inventory.filter(function(i){return i.id===s.itemId;})[0];
+    if(it) it.qty += Number(s.qty)||0;
+  }
+  state.sales = state.sales.filter(function(x){return x.id!==id;});
+  save(state); toast("تم حذف العملية ورجوع الرصيد"); renderAll();
+});
+
+/* ---------- Render all ---------- */
+function renderAll(){ renderAcc(); renderCash(); renderInsta(); renderInventory(); renderWallets(); renderSales(); }
+
+$("salesDate").value = todayKey();
+renderAll();
+})();
+</script>
+</body>
+</html>
