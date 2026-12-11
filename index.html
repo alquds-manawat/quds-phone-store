@@ -428,6 +428,11 @@
 
   <!-- ===== DEFERRED (الأواجل) ===== -->
   <section id="scr-deferred" class="screen">
+    <div class="card">
+      <button class="btn secondary" id="daftarSyncBtn" style="margin-top:0">🔄 تحديث الأواجل من الدفتر</button>
+      <div id="daftarSyncLine" style="font-size:13px;color:var(--muted);margin-top:8px;text-align:center;line-height:1.8"></div>
+      <div style="font-size:13px;color:var(--muted);margin-top:4px;text-align:center;line-height:1.8">أسماء الزباين وأرصدتهم بتتحدث من الدفتر أول ما التطبيق يفتح — أي تعديل هنا على زبون هيتغطى بالتحديث اللي جاي من الدفتر. اللي ليهم فلوس عند المحل (تحت) مش في الدفتر وبيفضلوا زي ما هما.</div>
+    </div>
     <div id="deferredTotals"></div>
     <div class="card">
       <h3>إضافة زبون جديد</h3>
@@ -564,7 +569,7 @@ function seed(){
     inventory: SEED_INVENTORY.map(function(it, i){ return { id:"seedi"+(i+1), name:it[0], price:0, cost:it[2], qty:it[1] }; }),
     /* النقدية 53790 = 30000 (yawmia closing) + 20000 from احمد ابو عيشه − 3040 paid to سهير
        + 8830 from أبو وعد − 2000 paid to محمود فاروق, all cash in the drawer (2026-12-11). */
-    sales:[], closings:[], services:{ fawry:{balance:2395,set:true}, opay:{balance:644,set:true} }, accounts:{ capital:519457, cash:53790, myFawry:970 }, fbLastSync:0,
+    sales:[], closings:[], services:{ fawry:{balance:2395,set:true}, opay:{balance:644,set:true} }, accounts:{ capital:519457, cash:53790, myFawry:970 }, fbLastSync:0, daftarLastSync:0, daftarDate:"",
     instaBaseTs: INSTA_BASE_TS, instaApplied: {},
     customers: SEED_CUSTOMERS.map(function(c, i){ return { id:"seedc"+(i+1), name:c[0], total:c[1], paid:c[2] }; })
       .concat(SEED_CREDITORS.map(function(c, i){ return { id:"seedcr"+(i+1), name:c[0], total:c[1], paid:c[2]||0, creditor:true }; })),
@@ -578,6 +583,8 @@ function load(){
       if(!s.services) s.services = {};
       if(!s.accounts || typeof s.accounts!=="object") s.accounts = { capital:0, cash:0, myFawry:0 };
       if(typeof s.fbLastSync!=="number") s.fbLastSync = 0;
+      if(typeof s.daftarLastSync!=="number") s.daftarLastSync = 0;
+      if(typeof s.daftarDate!=="string") s.daftarDate = "";
       if(typeof s.accounts.capital!=="number") s.accounts.capital = 0;
       if(typeof s.accounts.cash!=="number") s.accounts.cash = 0;
       if(typeof s.accounts.myFawry!=="number") s.accounts.myFawry = 0;
@@ -1833,6 +1840,97 @@ function deferredClick(e){
 $("deferredList").addEventListener("click", deferredClick);
 $("creditList").addEventListener("click", deferredClick);
 
+/* ---------- دفتر الأواجل: read-only sync of the customer (debtor) list ----------
+   The دفتر publishes a readable JSON snapshot that updates with every أواجل
+   recording: {date, currency, totals:{total,paid,remaining,names},
+   people:[{name,total,paid,remaining,entries:[...]}]}.
+   On app open (and via the «تحديث الأواجل من الدفتر» button) the customer
+   list is replaced with people[] mapped to name/total/paid — remaining is
+   computed as usual (total − paid). The creditors («ناس ليهم فلوس عند
+   المحل»: سهير، محمود فاروق) are NOT in the دفتر and stay exactly as local
+   data, untouched by the sync. Note سهير also appears in the دفتر as a
+   settled customer — she stays a separate customer entry and is never
+   merged with creditor سهير.
+   The payload is validated before anything is replaced: people must be a
+   non-empty array, malformed entries are skipped, and if the fetch fails
+   (offline) or nothing valid comes back, the existing local أواجل are kept
+   exactly as they are — a failed sync never wipes customers. Recording a
+   payment / إضافة أجل on a customer still works locally, but the next sync
+   overwrites customers from the دفتر. تقفيل الحسابات gross/net recompute
+   automatically from the synced list. */
+var DAFTAR_URL = "https://alquds-manawat.github.io/quds-daftar-k7p2/data-c6dc6d2a0f7a6114d12628633b510e86e3da05f9.json";
+var daftarBusy = false, daftarFailed = false;
+function daftarParsePeople(payload){
+  try{
+    if(!payload || typeof payload!=="object" || Array.isArray(payload)) return null;
+    var people = payload.people;
+    if(!Array.isArray(people) || !people.length) return null;
+    var out = [];
+    people.forEach(function(p){
+      if(!p || typeof p!=="object" || Array.isArray(p)) return;
+      if(typeof p.name!=="string" || !p.name.trim()) return;
+      if(typeof p.total!=="number" || !isFinite(p.total) || p.total<0) return;
+      if(typeof p.paid!=="number" || !isFinite(p.paid) || p.paid<0) return;
+      out.push({ id:"daftar-"+(out.length+1), name:p.name.trim(), total:p.total, paid:p.paid });
+    });
+    return out.length ? out : null;
+  }catch(e){ return null; }
+}
+function daftarApply(payload){
+  // Isolated on purpose: a failure here must never wipe or reset saved data.
+  try{
+    var debtors = daftarParsePeople(payload);
+    if(!debtors) return false;
+    var creditors = deferredList().filter(isCreditor);
+    state.customers = debtors.concat(creditors);
+    state.daftarLastSync = Date.now();
+    state.daftarDate = (typeof payload.date==="string") ? payload.date : "";
+    return true;
+  }catch(e){ return false; }
+}
+function renderDaftarLine(){
+  var el = $("daftarSyncLine"); if(!el) return;
+  var btn = $("daftarSyncBtn");
+  if(btn){ btn.disabled = daftarBusy; btn.textContent = daftarBusy ? "جاري التحديث من الدفتر…" : "🔄 تحديث الأواجل من الدفتر"; }
+  if(daftarBusy){ el.textContent = ""; return; }
+  var last = "";
+  if(state.daftarLastSync){
+    var d = new Date(state.daftarLastSync);
+    var t = "";
+    try{ t = d.toLocaleString("ar-EG"); }catch(e){ t = d.toString(); }
+    last = "آخر تحديث من الدفتر: " + t + (state.daftarDate ? " — تاريخ الدفتر: " + state.daftarDate : "");
+  }
+  if(daftarFailed){
+    el.style.color = "var(--red)";
+    el.textContent = "تعذر التحديث من الدفتر — الأواجل الحالية زي ما هي، تحقق من النت" + (last ? " (" + last + ")" : "");
+    return;
+  }
+  el.style.color = "var(--muted)";
+  el.textContent = last;
+}
+function syncFromDaftar(manual){
+  if(daftarBusy) return;
+  daftarBusy = true; daftarFailed = false; renderDaftarLine();
+  // Cache-busting query so a fresh دفتر snapshot is never stuck in cache.
+  fetch(DAFTAR_URL + "?t=" + Date.now(), {cache:"no-store"})
+    .then(function(r){ if(!r.ok) throw new Error("daftar "+r.status); return r.json(); })
+    .then(function(payload){
+      if(!daftarApply(payload)) throw new Error("daftar invalid");
+      daftarBusy = false; daftarFailed = false;
+      save(state);
+      renderAll();
+      if(manual) toast("تم تحديث الأواجل من الدفتر");
+    })
+    .catch(function(){
+      // Offline / read failed / invalid payload: keep the local أواجل
+      // exactly as they are, delete nothing, just warn.
+      daftarBusy = false; daftarFailed = true;
+      renderDaftarLine();
+      if(manual) toast("تعذر التحديث من الدفتر — الأواجل زي ما هي", true);
+    });
+}
+$("daftarSyncBtn").addEventListener("click", function(){ syncFromDaftar(true); });
+
 /* ---------- Accounts closing (تقفيل الحسابات) ---------- */
 function accountsState(){
   if(!state.accounts || typeof state.accounts!=="object") state.accounts = { capital:0, cash:0, myFawry:0 };
@@ -1915,8 +2013,8 @@ $("accountsClose").addEventListener("click", function(e){
    phone-store-f967b. This reads it the same way the yawmia app does: wallets and
    inventory are mirrored (balance / qty / cost), and sales from the last 31 days
    are imported once with fb: ids so re-syncing never duplicates them.
-   Local-only data (الأواجل customers, Fawry/OPay balances, capital, cash) is
-   never touched by the sync. */
+   Local-only data (الأواجل, Fawry/OPay balances, capital, cash) is never
+   touched by this sync — أواجل customers sync separately from the دفتر. */
 var FB_KEY = "AIzaSyAXRIhzqLuiEC_nHdl5P91o2a09g1Q-K5Y";
 var FB_BASE = "https://firestore.googleapis.com/v1/projects/phone-store-f967b/databases/(default)/documents";
 /* Numbers Ahmed removed from the old app: never show them here */
@@ -2117,7 +2215,7 @@ function syncFromOldApp(manual){
 $("fbSyncBtn").addEventListener("click", function(){ syncFromOldApp(true); });
 
 /* ---------- Render all ---------- */
-function renderAll(){ renderAcc(); renderCash(); renderFawry(); renderOpay(); renderInsta(); renderInventory(); renderWallets(); renderSales(); renderClosing(); renderAccounts(); renderDeferred(); renderFbLine(); }
+function renderAll(){ renderAcc(); renderCash(); renderFawry(); renderOpay(); renderInsta(); renderInventory(); renderWallets(); renderSales(); renderClosing(); renderAccounts(); renderDeferred(); renderFbLine(); renderDaftarLine(); }
 
 $("themeSeg").addEventListener("click", function(e){
   var b = e.target.closest("button"); if(!b) return;
@@ -2129,6 +2227,7 @@ wirePicker("insta");
 $("salesDate").value = todayKey();
 renderAll();
 syncFromOldApp(false);
+syncFromDaftar(false);
 })();
 </script>
 </body>
