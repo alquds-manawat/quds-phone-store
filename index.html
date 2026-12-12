@@ -382,6 +382,8 @@
     <div class="card">
       <label>اليوم</label>
       <input id="salesDate" type="date">
+      <label style="margin-top:10px">بحث برقم المحفظة</label>
+      <input id="salesSearch" type="search" inputmode="numeric" autocomplete="off" placeholder="اكتب الرقم أو جزء منه…">
     </div>
     <div class="totals" id="salesTotals"></div>
     <div class="card" id="salesList"></div>
@@ -1667,9 +1669,14 @@ function renderSales(){
     '<div class="stat"><div class="v">'+fmt(totSales)+'</div><div class="k">إجمالي المبيعات (ج.م)</div></div>' +
     '<div class="stat"><div class="v">'+fmt(totProfit)+'</div><div class="k">ربح اليوم (ج.م)</div></div>';
   if(!day.length){ $("salesList").innerHTML = '<div class="empty">لا توجد مبيعات في اليوم ده</div>'; return; }
+  var q = ($("salesSearch") && $("salesSearch").value || "").trim();
+  var shown = q ? day.filter(function(s){
+    return String(s.number||"").indexOf(q)>=0 || String(s.desc||"").indexOf(q)>=0 || String(s.itemName||"").indexOf(q)>=0;
+  }) : day;
+  if(!shown.length){ $("salesList").innerHTML = '<div class="empty">لا توجد عمليات للرقم ده في اليوم ده</div>'; return; }
   var grouped = {};
   SALE_GROUPS.forEach(function(g){ grouped[g.key] = []; });
-  day.forEach(function(s){ grouped[saleGroupKey(s)].push(s); });
+  shown.forEach(function(s){ grouped[saleGroupKey(s)].push(s); });
   $("salesList").innerHTML = SALE_GROUPS.filter(function(g){ return grouped[g.key].length; }).map(function(g){
     var rows = grouped[g.key];
     var gProfit = 0;
@@ -1682,6 +1689,7 @@ function renderSales(){
   }).join("");
 }
 $("salesDate").addEventListener("change", renderSales);
+$("salesSearch").addEventListener("input", renderSales);
 $("salesList").addEventListener("click", function(e){
   var b = e.target.closest("[data-del]"); if(!b) return;
   var id = b.getAttribute("data-del");
