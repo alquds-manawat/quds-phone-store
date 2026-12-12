@@ -393,6 +393,7 @@
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.5" y2="16.5"/></svg>
       <input id="invSearch" type="search" autocomplete="off" placeholder="ابحث عن صنف بالاسم…">
     </div>
+    <div class="card" id="invSummary"></div>
     <div class="card" id="invList"></div>
   </section>
 
@@ -1385,6 +1386,26 @@ function editItem(id){
   showScreen("add");
 }
 function renderInventory(){
+  // Display-only totals (not part of تقفيل الحسابات): merchandise vs shop assets.
+  try{
+    var merch=0, assets=0, qtyAll=0;
+    state.inventory.forEach(function(it){
+      if(!it || typeof it!=="object") return;
+      var v=(Number(it.qty)||0)*(Number(it.cost)||0);
+      qtyAll += Number(it.qty)||0;
+      var nm=String(it.name||"");
+      if(nm.indexOf("تشطب")>=0||nm.indexOf("تشطيب")>=0||nm.indexOf("اساسيات")>=0||nm.indexOf("أساسيات")>=0||nm.indexOf("ماكنه")>=0||nm.indexOf("ماكينة")>=0||nm.indexOf("مكنه")>=0||nm.indexOf("كاميرات")>=0) assets+=v;
+      else merch+=v;
+    });
+    $("invSummary").innerHTML =
+      '<div class="item-row"><div class="grow"><div class="name">إجمالي المخزن</div>' +
+      '<div class="meta">'+state.inventory.length+' صنف • '+fmt(qtyAll)+' قطعة</div></div>' +
+      '<div class="money" style="font-size:19px;color:var(--gold-text)">'+fmt(merch+assets)+' ج.م</div></div>' +
+      '<div class="item-row"><div class="grow"><div class="name">بضاعة الاكسسوار</div></div>' +
+      '<div class="money" style="font-size:16px">'+fmt(merch)+' ج.م</div></div>' +
+      '<div class="item-row"><div class="grow"><div class="name">التشطيبات والأساسيات وأصول المحل</div></div>' +
+      '<div class="money" style="font-size:16px">'+fmt(assets)+' ج.م</div></div>';
+  }catch(e){}
   var q = $("invSearch").value || "";
   var list = state.inventory.filter(function(it){ return itemMatches(it, q); });
   if(!state.inventory.length){ $("invList").innerHTML = '<div class="empty">المخزن فاضي.<br>ضيف أصنافك من شاشة «اضف الى المخزن».</div>'; return; }
