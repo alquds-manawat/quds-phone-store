@@ -408,6 +408,7 @@
       <input id="invQty" type="number" inputmode="numeric" min="0" step="1" placeholder="0">
       <button class="btn" id="invSaveBtn">حفظ في المخزن</button>
       <button class="btn secondary hidden" id="invCancelBtn">إلغاء التعديل</button>
+      <button class="btn danger hidden" id="invDeleteBtn">حذف الصنف من المخزن</button>
     </div>
   </section>
 
@@ -1399,14 +1400,25 @@ function cancelEdit(){
   $("invName").value=""; $("invPrice").value=""; $("invCost").value=""; $("invQty").value="";
   $("addTitle").textContent = "إضافة صنف جديد"; $("invSaveBtn").textContent = "حفظ في المخزن";
   $("invCancelBtn").classList.add("hidden");
+  $("invDeleteBtn").classList.add("hidden");
 }
 $("invCancelBtn").addEventListener("click", cancelEdit);
+$("invDeleteBtn").addEventListener("click", function(){
+  if(!editingItemId) return;
+  var it = state.inventory.filter(function(i){return i.id===editingItemId;})[0]; if(!it) return;
+  if(!confirm("متأكد إنك عاوز تحذف «" + it.name + "» من المخزن؟")) return;
+  state.inventory = state.inventory.filter(function(i){ return i.id!==editingItemId; });
+  cancelEdit(); save(state); renderAll();
+  toast("تم حذف الصنف من المخزن");
+  showScreen("inventory");
+});
 function editItem(id){
   var it = state.inventory.filter(function(i){return i.id===id;})[0]; if(!it) return;
   editingItemId = id;
   $("invName").value = it.name; $("invPrice").value = it.price; $("invCost").value = it.cost; $("invQty").value = it.qty;
   $("addTitle").textContent = "تعديل صنف"; $("invSaveBtn").textContent = "حفظ التعديل";
   $("invCancelBtn").classList.remove("hidden");
+  $("invDeleteBtn").classList.remove("hidden");
   showScreen("add");
 }
 function renderInventory(){
