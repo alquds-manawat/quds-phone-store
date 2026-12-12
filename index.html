@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="color-scheme" content="light dark" />
-<script>(function(){try{var t=localStorage.getItem("quds_phone_store_theme_v1");document.documentElement.setAttribute("data-theme",(t==="light"||t==="dark")?t:"dark");}catch(e){document.documentElement.setAttribute("data-theme","dark");}})();</script>
+<script>(function(){try{var t=localStorage.getItem("quds_phone_store_theme_v1");document.documentElement.setAttribute("data-theme",(t==="light"||t==="dark"||t==="old")?t:"dark");}catch(e){document.documentElement.setAttribute("data-theme","dark");}})();</script>
 
 <title>محل القدس — إدارة المحل</title>
 <style>
@@ -29,6 +29,29 @@
     --low-bg:#fdeeee; --low-line:#f0bcbc; --low-text:#b91c1c;
     --pick-shadow:0 12px 26px rgba(20,30,50,.18);
   }
+  :root[data-theme="old"]{
+    --bg:#f6f4fa; --bg2:#ffffff; --card:#ffffff; --card2:#efeaf7; --line:#ddd3ee;
+    --text:#241b3a; --muted:#6b5f8a; --gold:#673ab7; --gold2:#512da8; --gold-soft:#ede7f6; --gold-text:#512da8;
+    --green:#0e9f6e; --red:#dc2626; --blue:#0284c7;
+    --nav-bg:#ffffff;
+    --banner-bg:linear-gradient(135deg,#ede7f6,#d9ccf2); --banner-label:#512da8;
+    --note-border:#b39ddb; --note-text:#4527a0;
+    --low-bg:#fdeeee; --low-line:#f0bcbc; --low-text:#b91c1c;
+    --pick-shadow:0 12px 26px rgba(60,30,120,.18);
+  }
+  :root[data-theme="old"] .btn{color:#ffffff}
+  :root[data-theme="old"] .btn.secondary{color:var(--gold-text)}
+  :root[data-theme="old"] .btn.danger{color:var(--red)}
+  :root[data-theme="old"] .seg button.active{color:#ffffff}
+  :root[data-theme="old"] .tabs button.active{color:#ffffff}
+  :root[data-theme="old"] .badge.voda{background:#ffe0e7;color:#be123c}
+  :root[data-theme="old"] .badge.etis{background:#d9f7e4;color:#15803d}
+  :root[data-theme="old"] .badge.we{background:#e9e2ff;color:#6d28d9}
+  :root[data-theme="old"] .badge.other{background:#e8edf3;color:#5d6f87}
+  :root[data-theme="old"] .badge.in{background:#d9f7e4;color:#15803d}
+  :root[data-theme="old"] .badge.out{background:#ffe0e7;color:#be123c}
+  :root[data-theme="old"] .badge.cred{background:#e0f2fe;color:#0369a1}
+  :root[data-theme="old"] .badge.lowb{background:#fee2e2;color:#b91c1c}
   :root[data-theme="light"] .badge.voda{background:#ffe0e7;color:#be123c}
   :root[data-theme="light"] .badge.etis{background:#d9f7e4;color:#15803d}
   :root[data-theme="light"] .badge.we{background:#e9e2ff;color:#6d28d9}
@@ -83,7 +106,7 @@
   .tabs button.active{background:var(--gold);color:#1a1405;border-color:var(--gold)}
   .theme-row{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}
   .theme-row .tlbl{font-size:14px;font-weight:700;color:var(--muted)}
-  .theme-row .seg{flex:0 0 196px}
+  .theme-row .seg{flex:0 0 272px}
   .balance-banner{
     background:var(--banner-bg);border:1.5px solid var(--gold);
     border-radius:14px;padding:14px;text-align:center;margin-bottom:12px;
@@ -219,6 +242,7 @@
     <div class="seg" id="themeSeg" role="group" aria-label="اختيار المظهر">
       <button data-theme-val="dark" class="active">🌙 غامق</button>
       <button data-theme-val="light">☀️ فاتح</button>
+      <button data-theme-val="old">🟣 القديم</button>
     </div>
   </div>
 
@@ -1011,7 +1035,7 @@ function applyImportedInsta(){
 /* ---------- Theme (dark / light), saved ---------- */
 var THEME_KEY = "quds_phone_store_theme_v1";
 function applyTheme(t, saveIt){
-  t = (t === "light") ? "light" : "dark";
+  t = (t === "light" || t === "old") ? t : "dark";
   document.documentElement.setAttribute("data-theme", t);
   var btns = document.querySelectorAll("#themeSeg button");
   for(var i=0;i<btns.length;i++) btns[i].classList.toggle("active", btns[i].getAttribute("data-theme-val")===t);
