@@ -286,14 +286,14 @@
       <div class="card">
         <label>نوع الخدمة</label>
         <div class="seg" id="fawryService">
-          <button data-svc="withdraw" class="active">شحن</button>
-          <button data-svc="deposit">تحويل</button>
+          <button data-svc="withdraw" class="active">إضافة رصيد</button>
+          <button data-svc="deposit">شحن</button>
         </div>
         <div class="row">
           <div><label>المبلغ (ج.م)</label><input id="fawryAmount" type="number" inputmode="decimal" min="0" step="any" placeholder="0"></div>
           <div><label>التكلفة / الرسوم (ج.م)</label><input id="fawryCost" type="number" inputmode="decimal" min="0" step="any" placeholder="0"></div>
         </div>
-        <button class="btn" id="fawryBtn">تحويل / شحن</button>
+        <button class="btn" id="fawryBtn">شحن / إضافة رصيد</button>
       </div>
       <h2>ملخص اليوم — فوري</h2>
       <div id="fawryDaily"></div>
@@ -310,14 +310,14 @@
       <div class="card">
         <label>نوع الخدمة</label>
         <div class="seg" id="opayService">
-          <button data-svc="withdraw" class="active">شحن</button>
-          <button data-svc="deposit">تحويل</button>
+          <button data-svc="withdraw" class="active">إضافة رصيد</button>
+          <button data-svc="deposit">شحن</button>
         </div>
         <div class="row">
           <div><label>المبلغ (ج.م)</label><input id="opayAmount" type="number" inputmode="decimal" min="0" step="any" placeholder="0"></div>
           <div><label>التكلفة / الرسوم (ج.م)</label><input id="opayCost" type="number" inputmode="decimal" min="0" step="any" placeholder="0"></div>
         </div>
-        <button class="btn" id="opayBtn">تحويل / شحن</button>
+        <button class="btn" id="opayBtn">شحن / إضافة رصيد</button>
       </div>
       <h2>ملخص اليوم — أوباي</h2>
       <div id="opayDaily"></div>
@@ -1331,7 +1331,7 @@ function doService(kind, svc){
     service:svc, amount:amount, cost:cost, profit:Math.round((amount-cost)*100)/100 });
   save(state);
   $(kind+"Amount").value = ""; $(kind+"Cost").value = "";
-  toast("تم تسجيل " + (svc==="deposit" ? "تحويل " : "شحن ") + label + " — " + fmt(amount) + " ج.م — الرصيد الجديد: " + fmt(sv.balance) + " ج.م");
+  toast("تم تسجيل " + (svc==="deposit" ? "شحن " : "إضافة رصيد ") + label + " — " + fmt(amount) + " ج.م — الرصيد الجديد: " + fmt(sv.balance) + " ج.م");
   renderAll();
 }
 $("fawryBtn").addEventListener("click", function(){ doService("fawry", fawrySvc); });
@@ -1346,7 +1346,7 @@ function renderServiceDaily(containerId, type, label){
     }
   });
   $(containerId).innerHTML = '<div class="card"><div class="item-row"><div class="grow"><div class="name">'+label+'</div>' +
-    '<div class="meta">شحن النهاردة: '+fmt(inn)+' ج.م • تحويل النهاردة: '+fmt(out)+' ج.م • عمليات النهاردة: '+cnt+'</div></div>' +
+    '<div class="meta">إضافة رصيد النهاردة: '+fmt(inn)+' ج.م • شحن النهاردة: '+fmt(out)+' ج.م • عمليات النهاردة: '+cnt+'</div></div>' +
     '<div style="text-align:left"><div class="meta">ربح اليوم</div><div class="money" style="color:var(--gold-text);font-size:17px">'+fmt(prof)+' ج.م</div></div></div></div>';
 }
 function renderFawry(){ renderSvcBanner("fawry"); renderServiceDaily("fawryDaily", "fawry", "فوري"); }
@@ -1581,7 +1581,7 @@ function saleRowHTML(s){
     lines = 'رقم المحفظة: <b class="money">'+esc(s.number||"")+'</b> ('+esc(sw ? instaLabel(sw) : providerName(s.provider))+')<br>' +
       'المبلغ المحوّل: <b>'+fmt(s.amount)+' ج.م</b> • المدفوع / الرسوم: <b>'+fmt(s.cost)+' ج.م</b> • الربح: <b>'+fmt(s.profit)+' ج.م</b>';
   } else if(s.type==="fawry" || s.type==="opay"){
-    head = '<span class="badge '+(s.service==="withdraw"?"in":"out")+'">'+(s.service==="withdraw"?"شحن":"تحويل")+'</span> ' + esc(typeLabel(s));
+    head = '<span class="badge '+(s.service==="withdraw"?"in":"out")+'">'+(s.service==="withdraw"?"إضافة رصيد":"شحن")+'</span> ' + esc(typeLabel(s));
     lines = 'المبلغ: <b>'+fmt(s.amount)+' ج.م</b> • التكلفة / الرسوم: <b>'+fmt(s.cost)+' ج.م</b> • الربح: <b>'+fmt(s.profit)+' ج.م</b>';
   } else if(s.type==="accessory"){
     head = esc(typeLabel(s));
